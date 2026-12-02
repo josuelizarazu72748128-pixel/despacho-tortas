@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { KeyRound, Pencil, Check, X, Trash2 } from "lucide-react";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import Toast, { type ToastData } from "@/components/Toast";
+import { guardarOptimista, useGuardando } from "@/lib/optimisticSave";
 
 type Rol = "CHOFER" | "DESPACHADOR";
 
@@ -33,6 +34,8 @@ export default function Personas({ rol, etiqueta }: { rol: Rol; etiqueta: string
 
   const [borrarId, setBorrarId] = useState<string | null>(null);
   const [borrando, setBorrando] = useState(false);
+
+  const { estaGuardando, marcarGuardando } = useGuardando();
 
   function cargar() {
     setCargando(true);
@@ -72,12 +75,22 @@ export default function Personas({ rol, etiqueta }: { rol: Rol; etiqueta: string
   }
 
   async function alternarActivo(p: PersonaAdmin) {
-    await fetch(`/api/admin/personas/${p.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ activo: !p.activo }),
+    const key = `${p.id}:activo`;
+    if (estaGuardando(key)) return;
+    const nuevo = !p.activo;
+    marcarGuardando(key, true);
+    await guardarOptimista({
+      aplicar: () => setPersonas((prev) => prev.map((x) => (x.id === p.id ? { ...x, activo: nuevo } : x))),
+      revertir: () => setPersonas((prev) => prev.map((x) => (x.id === p.id ? { ...x, activo: p.activo } : x))),
+      guardar: () =>
+        fetch(`/api/admin/personas/${p.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ activo: nuevo }),
+        }),
+      onError: (mensaje) => setToast({ message: mensaje }),
     });
-    cargar();
+    marcarGuardando(key, false);
   }
 
   function startEdit(p: PersonaAdmin) {
@@ -227,7 +240,8 @@ export default function Personas({ rol, etiqueta }: { rol: Rol; etiqueta: string
                     </button>
                     <button
                       onClick={() => alternarActivo(p)}
-                      className={`text-sm font-semibold rounded-full px-3 py-1 ${
+                      disabled={estaGuardando(`${p.id}:activo`)}
+                      className={`text-sm font-semibold rounded-full px-3 py-1 disabled:opacity-50 ${
                         p.activo ? "bg-success-bg text-success-text" : "bg-peach-light text-danger-text"
                       }`}
                     >

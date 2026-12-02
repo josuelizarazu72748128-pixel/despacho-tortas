@@ -24,13 +24,13 @@ import { ORIGENES, ORIGEN_LABEL } from "@/lib/types";
 
 const VARIANTE_LABELS: Record<string, string> = {
   NORMAL: "Tortas normales",
+  SEMI: "Semi especiales",
   ESPECIAL: "Especiales",
   OREO_MARACUYA: "Oreo y Maracuyá",
   ROSA_NEGRA: "Rosa Negra",
-  SEMI: "Semi especiales",
   SEMI_PIL: "Semi especial con crema PIL",
 };
-const ORDEN_VARIANTES = ["NORMAL", "ESPECIAL", "SEMI", "OREO_MARACUYA", "ROSA_NEGRA", "SEMI_PIL"];
+const ORDEN_VARIANTES = ["NORMAL", "SEMI", "ESPECIAL", "OREO_MARACUYA", "ROSA_NEGRA", "SEMI_PIL"];
 
 // Altura aproximada de la barra fija (header + pestañas/categorías) que hay
 // que restar al saltar a una sección, para que su título no quede tapado.

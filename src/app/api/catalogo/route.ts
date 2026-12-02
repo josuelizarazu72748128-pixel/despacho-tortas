@@ -30,7 +30,7 @@ export async function GET(req: Request) {
     include: {
       productos: {
         where: { activo: true },
-        orderBy: [{ tamanioOrden: "asc" }, { nombre: "asc" }],
+        orderBy: [{ varianteOrden: "asc" }, { tamanioOrden: "asc" }, { nombre: "asc" }],
         include: {
           precios: destino.listaPrecioId
             ? { where: { listaPrecioId: destino.listaPrecioId } }

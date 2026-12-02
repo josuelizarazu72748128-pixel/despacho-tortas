@@ -22,6 +22,7 @@ enum OrigenProducto {
   REPOSTERIA
   EDIFICIO
   HELADERIA
+  INSUMOS
 }
 
 // Fila unica (id = "global") con interruptores de configuracion del panel.
@@ -118,6 +119,10 @@ model Producto {
   tamanio      String? // "8","10","15","20","25","30","40","50","TL"
   tamanioOrden Int?
   variante     String? // "NORMAL","ESPECIAL","SEMI","SEMI_PIL","OREO_MARACUYA","ROSA_NEGRA"
+  // Orden de la seccion de variante dentro de "Tortas" (NORMAL=1, SEMI=2,
+  // ESPECIAL=3, OREO_MARACUYA=4, ROSA_NEGRA=5, SEMI_PIL=6), usado en boleta,
+  // panel de precios y catalogo para que el orden sea el mismo en todos lados.
+  varianteOrden Int?
 
   precios          Precio[]
   despachoItems    DespachoItem[]

@@ -1,13 +1,14 @@
 export type GrupoDestino = "EXTERNO" | "INTERNO";
 
-export type OrigenProducto = "REPOSTERIA" | "EDIFICIO" | "HELADERIA";
+export type OrigenProducto = "REPOSTERIA" | "EDIFICIO" | "HELADERIA" | "INSUMOS";
 
-export const ORIGENES: OrigenProducto[] = ["REPOSTERIA", "EDIFICIO", "HELADERIA"];
+export const ORIGENES: OrigenProducto[] = ["REPOSTERIA", "EDIFICIO", "HELADERIA", "INSUMOS"];
 
 export const ORIGEN_LABEL: Record<OrigenProducto, string> = {
   REPOSTERIA: "Repostería",
   EDIFICIO: "Edificio",
   HELADERIA: "Heladería",
+  INSUMOS: "Insumos",
 };
 
 export interface Destino {

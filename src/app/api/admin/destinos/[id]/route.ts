@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { rechazarSiNoAdmin } from "@/lib/admin-guard";
+import { ORIGENES, type OrigenProducto } from "@/lib/types";
 
 const GRUPOS_VALIDOS = ["EXTERNO", "INTERNO"];
-const ORIGENES_VALIDOS = ["REPOSTERIA", "EDIFICIO", "HELADERIA"];
+const ORIGENES_VALIDOS: string[] = ORIGENES;
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const noAutorizado = await rechazarSiNoAdmin();
@@ -19,7 +20,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     listaPrecioId?: string | null;
     activo?: boolean;
     imprimirPrecios?: boolean;
-    origenesOcultos?: ("REPOSTERIA" | "EDIFICIO" | "HELADERIA")[];
+    origenesOcultos?: OrigenProducto[];
   } = {};
 
   if (typeof body.nombre === "string" && body.nombre.trim().length > 0) data.nombre = body.nombre.trim();

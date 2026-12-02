@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { rechazarSiNoAdmin } from "@/lib/admin-guard";
+import { ORIGENES } from "@/lib/types";
 
 export async function GET() {
   const noAutorizado = await rechazarSiNoAdmin();
@@ -8,7 +9,7 @@ export async function GET() {
 
   const productos = await prisma.producto.findMany({
     include: { categoria: true, precios: { include: { listaPrecio: true } } },
-    orderBy: [{ categoria: { orden: "asc" } }, { tamanioOrden: "asc" }, { nombre: "asc" }],
+    orderBy: [{ categoria: { orden: "asc" } }, { varianteOrden: "asc" }, { tamanioOrden: "asc" }, { nombre: "asc" }],
   });
 
   return NextResponse.json(
@@ -49,9 +50,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Categoria no encontrada" }, { status: 400 });
   }
 
-  const ORIGENES_VALIDOS = ["REPOSTERIA", "EDIFICIO", "HELADERIA"];
   const origen =
-    typeof body.origen === "string" && ORIGENES_VALIDOS.includes(body.origen) ? body.origen : categoria.origen;
+    typeof body.origen === "string" && (ORIGENES as string[]).includes(body.origen) ? body.origen : categoria.origen;
 
   let producto;
   try {

@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Pencil, Check, X } from "lucide-react";
+import { Pencil, Check, X, Trash2 } from "lucide-react";
 import { ORIGENES, ORIGEN_LABEL, type OrigenProducto } from "@/lib/types";
+import { guardarOptimista, useGuardando } from "@/lib/optimisticSave";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import Toast, { type ToastData } from "@/components/Toast";
 
 interface Categoria {
   id: string;
@@ -36,6 +39,12 @@ export default function Productos() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editCodigo, setEditCodigo] = useState("");
   const [editNombre, setEditNombre] = useState("");
+
+  const { estaGuardando, marcarGuardando } = useGuardando();
+
+  const [toast, setToast] = useState<ToastData | null>(null);
+  const [borrarId, setBorrarId] = useState<string | null>(null);
+  const [borrando, setBorrando] = useState(false);
 
   function cargar() {
     setCargando(true);
@@ -102,12 +111,41 @@ export default function Productos() {
   }
 
   async function alternarActivo(p: ProductoAdmin) {
-    await fetch(`/api/admin/productos/${p.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ activo: !p.activo }),
+    const key = `${p.id}:activo`;
+    if (estaGuardando(key)) return;
+    const nuevo = !p.activo;
+    marcarGuardando(key, true);
+    await guardarOptimista({
+      aplicar: () => setProductos((prev) => prev.map((x) => (x.id === p.id ? { ...x, activo: nuevo } : x))),
+      revertir: () => setProductos((prev) => prev.map((x) => (x.id === p.id ? { ...x, activo: p.activo } : x))),
+      guardar: () =>
+        fetch(`/api/admin/productos/${p.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ activo: nuevo }),
+        }),
+      onError: (mensaje) => setToast({ message: mensaje }),
     });
-    cargar();
+    marcarGuardando(key, false);
+  }
+
+  async function confirmarBorrado() {
+    if (!borrarId) return;
+    const p = productos.find((x) => x.id === borrarId);
+    setBorrando(true);
+    try {
+      const res = await fetch(`/api/admin/productos/${borrarId}`, { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setToast({ message: data.error || "No se pudo eliminar el producto" });
+      } else {
+        setProductos((prev) => prev.filter((x) => x.id !== borrarId));
+        setToast({ message: `"${p?.nombre}" eliminado` });
+      }
+    } finally {
+      setBorrando(false);
+      setBorrarId(null);
+    }
   }
 
   function startEdit(p: ProductoAdmin) {
@@ -293,11 +331,19 @@ export default function Productos() {
                       </button>
                       <button
                         onClick={() => alternarActivo(p)}
-                        className={`text-sm font-semibold rounded-full px-3 py-1 ${
+                        disabled={estaGuardando(`${p.id}:activo`)}
+                        className={`text-sm font-semibold rounded-full px-3 py-1 disabled:opacity-50 ${
                           p.activo ? "bg-success-bg text-success-text" : "bg-peach-light text-danger-text"
                         }`}
                       >
                         {p.activo ? "Activo" : "Inactivo"}
+                      </button>
+                      <button
+                        onClick={() => setBorrarId(p.id)}
+                        aria-label={`Eliminar ${p.nombre}`}
+                        className="flex h-9 w-9 items-center justify-center rounded-xl bg-peach-light text-danger-text active:scale-90"
+                      >
+                        <Trash2 size={16} />
                       </button>
                     </div>
                   </>
@@ -307,6 +353,19 @@ export default function Productos() {
           </div>
         ))
       )}
+
+      <ConfirmDialog
+        open={borrarId !== null}
+        icon={<Trash2 size={20} />}
+        title={`¿Eliminar "${productos.find((x) => x.id === borrarId)?.nombre ?? ""}"?`}
+        message="Si este producto ya tiene despachos en el historial, no se podrá eliminar: desactívalo en su lugar."
+        actions={[
+          { label: borrando ? "Eliminando…" : "Sí, eliminar", variant: "danger", onClick: confirmarBorrado },
+          { label: "Cancelar", variant: "secondary", onClick: () => setBorrarId(null) },
+        ]}
+      />
+
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }

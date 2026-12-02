@@ -13,7 +13,16 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       anuladoPor: true,
       correccionDe: { select: { numero: true } },
       corregidoPor: { select: { numero: true } },
-      items: { include: { producto: true }, orderBy: [{ origen: "asc" }, { producto: { nombre: "asc" } }] },
+      items: {
+        include: { producto: true },
+        orderBy: [
+          { origen: "asc" },
+          { producto: { categoria: { orden: "asc" } } },
+          { producto: { varianteOrden: "asc" } },
+          { producto: { tamanioOrden: "asc" } },
+          { producto: { nombre: "asc" } },
+        ],
+      },
     },
   });
 

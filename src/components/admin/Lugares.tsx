@@ -6,6 +6,7 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import Toast, { type ToastData } from "@/components/Toast";
 import Toggle from "@/components/admin/Toggle";
 import { ORIGENES, ORIGEN_LABEL, type OrigenProducto } from "@/lib/types";
+import { guardarOptimista, useGuardando } from "@/lib/optimisticSave";
 
 type GrupoDestino = "EXTERNO" | "INTERNO";
 
@@ -50,6 +51,10 @@ export default function Lugares() {
 
   const [borrarId, setBorrarId] = useState<string | null>(null);
   const [borrando, setBorrando] = useState(false);
+
+  // Claves en vuelo (ej. "destinoId:activo", "destinoId:origen:EDIFICIO"):
+  // mientras una clave esta aqui, su control ignora nuevos toques.
+  const { estaGuardando, marcarGuardando } = useGuardando();
 
   function cargar() {
     setCargando(true);
@@ -167,34 +172,68 @@ export default function Lugares() {
   }
 
   async function alternarOrigenOculto(d: DestinoAdmin, o: OrigenProducto) {
-    const nuevos = d.origenesOcultos.includes(o)
+    const key = `${d.id}:origen:${o}`;
+    if (estaGuardando(key)) return;
+    const nuevosOcultos = d.origenesOcultos.includes(o)
       ? d.origenesOcultos.filter((x) => x !== o)
       : [...d.origenesOcultos, o];
-    await fetch(`/api/admin/destinos/${d.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ origenesOcultos: nuevos }),
+    marcarGuardando(key, true);
+    await guardarOptimista({
+      aplicar: () =>
+        setDestinos((prev) => prev.map((x) => (x.id === d.id ? { ...x, origenesOcultos: nuevosOcultos } : x))),
+      revertir: () =>
+        setDestinos((prev) => prev.map((x) => (x.id === d.id ? { ...x, origenesOcultos: d.origenesOcultos } : x))),
+      guardar: () =>
+        fetch(`/api/admin/destinos/${d.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ origenesOcultos: nuevosOcultos }),
+        }),
+      onError: (mensaje) => setToast({ message: mensaje }),
     });
-    cargar();
+    marcarGuardando(key, false);
   }
 
   async function alternarImprimirPrecios(d: DestinoAdmin) {
-    await fetch(`/api/admin/destinos/${d.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ imprimirPrecios: !d.imprimirPrecios }),
+    const key = `${d.id}:imprimirPrecios`;
+    if (estaGuardando(key)) return;
+    const nuevo = !d.imprimirPrecios;
+    marcarGuardando(key, true);
+    await guardarOptimista({
+      aplicar: () => setDestinos((prev) => prev.map((x) => (x.id === d.id ? { ...x, imprimirPrecios: nuevo } : x))),
+      revertir: () =>
+        setDestinos((prev) => prev.map((x) => (x.id === d.id ? { ...x, imprimirPrecios: d.imprimirPrecios } : x))),
+      guardar: () =>
+        fetch(`/api/admin/destinos/${d.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ imprimirPrecios: nuevo }),
+        }),
+      onError: (mensaje) => setToast({ message: mensaje }),
     });
-    cargar();
+    marcarGuardando(key, false);
   }
 
   async function alternarActivo(d: DestinoAdmin) {
-    await fetch(`/api/admin/destinos/${d.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ activo: !d.activo }),
+    const key = `${d.id}:activo`;
+    if (estaGuardando(key)) return;
+    const nuevo = !d.activo;
+    marcarGuardando(key, true);
+    await guardarOptimista({
+      aplicar: () => {
+        setDestinos((prev) => prev.map((x) => (x.id === d.id ? { ...x, activo: nuevo } : x)));
+        setToast({ message: nuevo ? `"${d.nombre}" activado` : `"${d.nombre}" desactivado` });
+      },
+      revertir: () => setDestinos((prev) => prev.map((x) => (x.id === d.id ? { ...x, activo: d.activo } : x))),
+      guardar: () =>
+        fetch(`/api/admin/destinos/${d.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ activo: nuevo }),
+        }),
+      onError: (mensaje) => setToast({ message: mensaje }),
     });
-    setToast({ message: d.activo ? `"${d.nombre}" desactivado` : `"${d.nombre}" activado` });
-    cargar();
+    marcarGuardando(key, false);
   }
 
   async function confirmarBorrado() {
@@ -364,7 +403,8 @@ export default function Lugares() {
                                 type="checkbox"
                                 checked={!d.origenesOcultos.includes(o)}
                                 onChange={() => alternarOrigenOculto(d, o)}
-                                className="h-3.5 w-3.5 accent-orange-700"
+                                disabled={estaGuardando(`${d.id}:origen:${o}`)}
+                                className="h-3.5 w-3.5 accent-orange-700 disabled:opacity-50"
                               />
                               {ORIGEN_LABEL[o]}
                             </label>
@@ -408,7 +448,8 @@ export default function Lugares() {
                       <button
                         type="button"
                         onClick={() => alternarActivo(d)}
-                        className={`rounded-xl px-3 py-2.5 text-sm font-bold active:scale-95 ${
+                        disabled={estaGuardando(`${d.id}:activo`)}
+                        className={`rounded-xl px-3 py-2.5 text-sm font-bold active:scale-95 disabled:opacity-50 ${
                           d.activo ? "bg-success-bg text-success-text" : "bg-peach-light text-danger-text"
                         }`}
                       >
@@ -431,6 +472,7 @@ export default function Lugares() {
                     <Toggle
                       checked={d.imprimirPrecios}
                       onChange={() => alternarImprimirPrecios(d)}
+                      disabled={estaGuardando(`${d.id}:imprimirPrecios`)}
                       label="Imprimir precios en la boleta"
                       description="Encendido: la boleta sale con precio unitario y total. Apagado: solo productos y cantidades. El precio y el total siempre se guardan en el historial y el panel."
                     />

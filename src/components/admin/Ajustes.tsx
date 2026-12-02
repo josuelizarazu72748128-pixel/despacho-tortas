@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Toggle from "./Toggle";
 import Toast, { type ToastData } from "@/components/Toast";
+import { guardarOptimista, useGuardando } from "@/lib/optimisticSave";
 
 interface Configuracion {
   pinDespachadorActivo: boolean;
@@ -11,7 +12,7 @@ interface Configuracion {
 
 export default function Ajustes() {
   const [config, setConfig] = useState<Configuracion | null>(null);
-  const [cambiando, setCambiando] = useState<"despachador" | "chofer" | null>(null);
+  const { estaGuardando, marcarGuardando } = useGuardando();
   const [toast, setToast] = useState<ToastData | null>(null);
 
   function cargar() {
@@ -25,24 +26,21 @@ export default function Ajustes() {
   }, []);
 
   async function guardar(cambios: Partial<Configuracion>, cual: "despachador" | "chofer") {
-    if (!config) return;
-    setCambiando(cual);
-    try {
-      const res = await fetch("/api/admin/configuracion", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(cambios),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setToast({ message: data.error || "No se pudo guardar el cambio" });
-        return;
-      }
-      setConfig(data);
-      setToast({ message: "Guardado" });
-    } finally {
-      setCambiando(null);
-    }
+    if (!config || estaGuardando(cual)) return;
+    const anterior = config;
+    marcarGuardando(cual, true);
+    await guardarOptimista({
+      aplicar: () => setConfig((prev) => (prev ? { ...prev, ...cambios } : prev)),
+      revertir: () => setConfig(anterior),
+      guardar: () =>
+        fetch("/api/admin/configuracion", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(cambios),
+        }),
+      onError: (mensaje) => setToast({ message: mensaje }),
+    });
+    marcarGuardando(cual, false);
   }
 
   if (!config) {
@@ -58,7 +56,7 @@ export default function Ajustes() {
       <Toggle
         checked={config.pinDespachadorActivo}
         onChange={() => guardar({ pinDespachadorActivo: !config.pinDespachadorActivo }, "despachador")}
-        disabled={cambiando === "despachador"}
+        disabled={estaGuardando("despachador")}
         label="PIN obligatorio del despachador"
         description="Al finalizar un despacho, siempre pide el PIN del despachador. Apágalo solo en emergencias."
       />
@@ -66,7 +64,7 @@ export default function Ajustes() {
       <Toggle
         checked={config.pinChoferActivo}
         onChange={() => guardar({ pinChoferActivo: !config.pinChoferActivo }, "chofer")}
-        disabled={cambiando === "chofer"}
+        disabled={estaGuardando("chofer")}
         label="Pedir PIN al chofer"
         description="Si está encendido, después del PIN del despachador también pide el PIN del chofer para confirmar que recibió la carga. Por defecto va apagado."
       />

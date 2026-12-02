@@ -11,6 +11,8 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:seed-origenes": "tsx prisma/scripts/agregar-origenes.ts",
     "db:actualizar-destinos": "tsx prisma/scripts/actualizar-destinos-2026-12.ts",
+    "db:insumos-tortas-especiales": "tsx prisma/scripts/agregar-insumos-tortas-especiales.ts",
+    "db:reorden-tortas": "tsx prisma/scripts/reorden-tortas-oreo-maracuya-cuadrado.ts",
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio"
   },

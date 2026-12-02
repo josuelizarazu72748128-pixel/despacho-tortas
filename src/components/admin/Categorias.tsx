@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { ORIGENES, ORIGEN_LABEL, type OrigenProducto } from "@/lib/types";
+import { guardarOptimista, useGuardando } from "@/lib/optimisticSave";
 
 interface Categoria {
   id: string;
@@ -19,6 +20,8 @@ export default function Categorias() {
   const [origenFiltro, setOrigenFiltro] = useState<OrigenProducto | "TODOS">("TODOS");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const { estaGuardando, marcarGuardando } = useGuardando();
 
   function cargar() {
     setCargando(true);
@@ -57,12 +60,22 @@ export default function Categorias() {
   }
 
   async function alternarActiva(c: Categoria) {
-    await fetch(`/api/admin/categorias/${c.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ activa: !c.activa }),
+    const key = `${c.id}:activa`;
+    if (estaGuardando(key)) return;
+    const nuevo = !c.activa;
+    marcarGuardando(key, true);
+    await guardarOptimista({
+      aplicar: () => setCategorias((prev) => prev.map((x) => (x.id === c.id ? { ...x, activa: nuevo } : x))),
+      revertir: () => setCategorias((prev) => prev.map((x) => (x.id === c.id ? { ...x, activa: c.activa } : x))),
+      guardar: () =>
+        fetch(`/api/admin/categorias/${c.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ activa: nuevo }),
+        }),
+      onError: (mensaje) => setError(mensaje),
     });
-    cargar();
+    marcarGuardando(key, false);
   }
 
   const categoriasFiltradas = useMemo(
@@ -136,7 +149,8 @@ export default function Categorias() {
               </p>
               <button
                 onClick={() => alternarActiva(c)}
-                className={`text-sm font-semibold rounded-full px-3 py-1 ${
+                disabled={estaGuardando(`${c.id}:activa`)}
+                className={`text-sm font-semibold rounded-full px-3 py-1 disabled:opacity-50 ${
                   c.activa ? "bg-success-bg text-success-text" : "bg-peach-light text-danger-text"
                 }`}
               >
