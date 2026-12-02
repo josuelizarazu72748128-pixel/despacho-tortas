@@ -1,64 +1,129 @@
-export type CategoryId =
-  | "tortas"
-  | "minis"
-  | "pays"
-  | "brazos"
-  | "masas"
-  | "vasos"
-  | "otros";
+export type GrupoDestino = "EXTERNO" | "INTERNO";
 
-export interface CategoryDef {
-  id: CategoryId;
-  label: string;
-  order: number;
-}
+export type OrigenProducto = "REPOSTERIA" | "EDIFICIO" | "HELADERIA";
 
-export interface Product {
+export const ORIGENES: OrigenProducto[] = ["REPOSTERIA", "EDIFICIO", "HELADERIA"];
+
+export const ORIGEN_LABEL: Record<OrigenProducto, string> = {
+  REPOSTERIA: "Repostería",
+  EDIFICIO: "Edificio",
+  HELADERIA: "Heladería",
+};
+
+export interface Destino {
   id: string;
-  name: string;
-  category: CategoryId;
-  order: number;
-  unit?: string;
+  nombre: string;
+  grupo: GrupoDestino;
+  listaPrecioId: string | null;
+  listaPrecioNombre: string | null;
+  origenesOcultos: OrigenProducto[];
 }
 
-export interface Place {
+export type RolPersona = "CHOFER" | "DESPACHADOR";
+
+export interface Persona {
   id: string;
-  name: string;
-  createdAt: string;
+  nombre: string;
+  rol: RolPersona;
+  activo: boolean;
 }
 
-export interface PriceListMeta {
-  label: string;
-  updatedAt: string;
-}
-
-export interface DispatchItem {
-  productId: string;
-  name: string;
-  category: CategoryId;
-  qty: number;
-  unitPrice: number;
-  subtotal: number;
-}
-
-export interface DispatchRecord {
+export interface ProductoCatalogo {
   id: string;
-  number: number;
-  placeId: string;
-  placeName: string;
-  driverName: string;
-  dateISO: string;
-  items: DispatchItem[];
-  total: number;
+  codigo: string;
+  nombre: string;
+  origen: OrigenProducto;
+  precio: number | null; // null = sin precio todavia; se despacha igual, no suma al total
+  tamanio: string | null;
+  tamanioOrden: number | null;
+  variante: string | null;
 }
 
-export interface AppData {
-  catalog: Product[];
-  places: Place[];
-  prices: Record<string, Record<string, number>>;
-  priceMeta: Record<string, PriceListMeta>;
-  history: DispatchRecord[];
-  drivers: string[];
-  dispatchSeq: number;
-  onboarded: boolean;
+export interface CategoriaCatalogo {
+  id: string;
+  nombre: string;
+  orden: number;
+  origen: OrigenProducto;
+  productos: ProductoCatalogo[];
+}
+
+export interface CatalogoResponse {
+  destino: {
+    id: string;
+    nombre: string;
+    grupo: GrupoDestino;
+    listaPrecioNombre: string | null;
+    origenesOcultos: OrigenProducto[];
+  };
+  categorias: CategoriaCatalogo[];
+}
+
+export interface ItemSeleccionado {
+  productoId: string;
+  nombre: string;
+  origen: OrigenProducto;
+  cantidad: number;
+  precioUnitario: number | null;
+  subtotal: number | null;
+}
+
+export interface DespachoItemDetalle {
+  id: string;
+  productoId: string;
+  nombre: string;
+  origen: OrigenProducto;
+  cantidad: number;
+  precioUnitario: number | null;
+  subtotal: number | null;
+}
+
+export interface DespachoDetalle {
+  id: string;
+  numero: number;
+  fechaHora: string;
+  despachador: string;
+  despachadorId: string;
+  despachadoEn: string;
+  chofer: string;
+  choferId: string;
+  choferConfirmadoEn: string;
+  notas: string | null;
+  estado: "GUARDADO" | "ANULADO";
+  total: number | null; // null = destino INTERNO, solo se cuentan unidades
+  motivoAnulacion: string | null;
+  anuladoEn: string | null;
+  anuladoPor: string | null;
+  corrigeANumero: number | null;
+  corregidoPorNumero: number | null;
+  destino: { id: string; nombre: string; grupo: GrupoDestino; imprimirPrecios: boolean };
+  items: DespachoItemDetalle[];
+}
+
+export interface HistorialDespacho {
+  id: string;
+  numero: number;
+  destinoId: string;
+  destinoNombre: string;
+  fechaHora: string;
+  despachador: string;
+  despachadorId: string;
+  despachadoEn: string;
+  chofer: string;
+  choferId: string;
+  choferConfirmadoEn: string;
+  estado: "GUARDADO" | "ANULADO";
+  total: number | null;
+  unidades: number;
+  motivoAnulacion: string | null;
+  anuladoEn: string | null;
+  anuladoPor: string | null;
+  corrigeANumero: number | null;
+  corregidoPorNumero: number | null;
+}
+
+export interface HistorialResponse {
+  fecha: string | null;
+  // Siempre ordenado por fechaHora descendente (el mas reciente primero),
+  // tanto sin filtros como al filtrar por lugar/chofer/despachador/fecha.
+  despachos: HistorialDespacho[];
 }

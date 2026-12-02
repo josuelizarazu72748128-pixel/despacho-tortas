@@ -1,0 +1,267 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { aCentavos, calcularSubtotalCentavos, centavosADecimal } from "@/lib/dinero";
+import { pinCoincide, pinTieneFormatoValido } from "@/lib/personaPin";
+
+interface ItemEntrada {
+  productoId: string;
+  cantidad: number;
+}
+
+interface CrearDespachoBody {
+  destinoId: string;
+  despachadorId: string;
+  despachadorPin?: string;
+  choferId: string;
+  choferPin?: string;
+  notas?: string;
+  correccionDeId?: string;
+  items: ItemEntrada[];
+}
+
+export async function POST(req: Request) {
+  let body: CrearDespachoBody;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "JSON invalido" }, { status: 400 });
+  }
+
+  const { destinoId, despachadorId, despachadorPin, choferId, choferPin, notas, correccionDeId, items } = body;
+
+  if (!destinoId || typeof destinoId !== "string") {
+    return NextResponse.json({ error: "Falta destinoId" }, { status: 400 });
+  }
+  if (!despachadorId || typeof despachadorId !== "string") {
+    return NextResponse.json({ error: "Falta el despachador" }, { status: 400 });
+  }
+  if (!choferId || typeof choferId !== "string") {
+    return NextResponse.json({ error: "Falta el chofer" }, { status: 400 });
+  }
+  if (!Array.isArray(items)) {
+    return NextResponse.json({ error: "items debe ser una lista" }, { status: 400 });
+  }
+
+  const itemsValidos = items.filter(
+    (it) => it && typeof it.productoId === "string" && Number.isInteger(it.cantidad) && it.cantidad > 0
+  );
+
+  if (itemsValidos.length === 0) {
+    return NextResponse.json(
+      { error: "El despacho no puede estar vacio. Agrega al menos un producto." },
+      { status: 400 }
+    );
+  }
+
+  const destino = await prisma.destino.findUnique({ where: { id: destinoId } });
+  if (!destino || !destino.activo) {
+    return NextResponse.json({ error: "Destino no encontrado" }, { status: 404 });
+  }
+
+  const despachador = await prisma.persona.findUnique({ where: { id: despachadorId } });
+  if (!despachador || !despachador.activo || despachador.rol !== "DESPACHADOR") {
+    return NextResponse.json({ error: "Despachador no encontrado" }, { status: 404 });
+  }
+
+  const chofer = await prisma.persona.findUnique({ where: { id: choferId } });
+  if (!chofer || !chofer.activo || chofer.rol !== "CHOFER") {
+    return NextResponse.json({ error: "Chofer no encontrado" }, { status: 404 });
+  }
+
+  const config = await prisma.configuracion.upsert({
+    where: { id: "global" },
+    update: {},
+    create: { id: "global" },
+  });
+
+  if (config.pinDespachadorActivo) {
+    if (!pinTieneFormatoValido(despachadorPin)) {
+      return NextResponse.json({ error: "El PIN del despachador debe tener 4 digitos" }, { status: 400 });
+    }
+    if (!despachador.pinHash) {
+      return NextResponse.json(
+        { error: "Este despachador todavía no tiene PIN asignado. Pide al administrador que le asigne uno en el panel." },
+        { status: 400 }
+      );
+    }
+    if (!pinCoincide(despachadorPin, despachador.pinHash)) {
+      return NextResponse.json({ error: "El PIN del despachador es incorrecto" }, { status: 401 });
+    }
+  }
+
+  if (config.pinChoferActivo) {
+    if (!pinTieneFormatoValido(choferPin)) {
+      return NextResponse.json({ error: "El PIN del chofer debe tener 4 digitos" }, { status: 400 });
+    }
+    if (!chofer.pinHash) {
+      return NextResponse.json(
+        { error: "Este chofer todavía no tiene PIN asignado. Pide al administrador que le asigne uno en el panel." },
+        { status: 400 }
+      );
+    }
+    if (!pinCoincide(choferPin, chofer.pinHash)) {
+      return NextResponse.json({ error: "El PIN del chofer es incorrecto" }, { status: 401 });
+    }
+  }
+
+  let correccionDeIdValido: string | undefined;
+  if (correccionDeId) {
+    const original = await prisma.despacho.findUnique({
+      where: { id: correccionDeId },
+      include: { corregidoPor: true },
+    });
+    if (!original) {
+      return NextResponse.json({ error: "El despacho que estás corrigiendo no existe" }, { status: 400 });
+    }
+    if (original.estado !== "ANULADO") {
+      return NextResponse.json({ error: "Ese despacho todavía no está anulado" }, { status: 400 });
+    }
+    if (original.corregidoPor) {
+      return NextResponse.json({ error: "Ese despacho ya tiene una corrección" }, { status: 409 });
+    }
+    correccionDeIdValido = correccionDeId;
+  }
+
+  const productoIds = itemsValidos.map((it) => it.productoId);
+
+  const ocultos = await prisma.destinoProductoOculto.findMany({
+    where: { destinoId, productoId: { in: productoIds } },
+    select: { productoId: true },
+  });
+  const ocultosSet = new Set(ocultos.map((o) => o.productoId));
+
+  const productos = await prisma.producto.findMany({
+    where: { id: { in: productoIds } },
+    include: {
+      precios: destino.listaPrecioId ? { where: { listaPrecioId: destino.listaPrecioId } } : undefined,
+    },
+  });
+  const productoPorId = new Map(productos.map((p) => [p.id, p]));
+
+  for (const item of itemsValidos) {
+    const producto = productoPorId.get(item.productoId);
+    if (!producto || !producto.activo || ocultosSet.has(item.productoId)) {
+      return NextResponse.json(
+        { error: "Uno de los productos no esta disponible para este destino." },
+        { status: 400 }
+      );
+    }
+    if (destino.listaPrecioId) {
+      const precio = producto.precios?.[0];
+      if (!precio || !precio.incluido) {
+        return NextResponse.json(
+          { error: "Uno de los productos no esta disponible para este destino." },
+          { status: 400 }
+        );
+      }
+    }
+  }
+
+  let totalCentavos = 0;
+  let hayPrecio = false;
+  const datosItems = itemsValidos.map((item) => {
+    const producto = productoPorId.get(item.productoId)!;
+    const precio = destino.listaPrecioId ? producto.precios?.[0]?.precio ?? null : null;
+
+    if (precio === null) {
+      return {
+        productoId: item.productoId,
+        cantidad: item.cantidad,
+        precioUnitario: null,
+        subtotal: null,
+        origen: producto.origen,
+      };
+    }
+
+    hayPrecio = true;
+    const subtotalCentavos = calcularSubtotalCentavos(precio, item.cantidad);
+    totalCentavos += subtotalCentavos;
+    return {
+      productoId: item.productoId,
+      cantidad: item.cantidad,
+      precioUnitario: centavosADecimal(aCentavos(precio)),
+      subtotal: centavosADecimal(subtotalCentavos),
+      origen: producto.origen,
+    };
+  });
+
+  const ahora = new Date();
+  const despacho = await prisma.despacho.create({
+    data: {
+      destinoId,
+      despachadorId,
+      despachadoEn: ahora,
+      choferId,
+      choferConfirmadoEn: ahora,
+      notas: notas?.trim() || null,
+      total: destino.grupo === "INTERNO" ? null : hayPrecio ? centavosADecimal(totalCentavos) : 0,
+      correccionDeId: correccionDeIdValido,
+      items: { create: datosItems },
+    },
+  });
+
+  // Nunca se devuelve el PIN (ni su hash): solo el id para navegar a la nota.
+  return NextResponse.json({ id: despacho.id, numero: despacho.numero }, { status: 201 });
+}
+
+export async function GET(req: Request) {
+  const { searchParams } = new URL(req.url);
+  const fecha = searchParams.get("fecha"); // YYYY-MM-DD
+  const destinoId = searchParams.get("destinoId");
+  const choferId = searchParams.get("choferId");
+  const despachadorId = searchParams.get("despachadorId");
+  const origen = searchParams.get("origen"); // REPOSTERIA | EDIFICIO | HELADERIA
+
+  const where: Record<string, unknown> = {};
+
+  if (fecha) {
+    const inicio = new Date(`${fecha}T00:00:00.000-04:00`);
+    const fin = new Date(`${fecha}T23:59:59.999-04:00`);
+    where.fechaHora = { gte: inicio, lte: fin };
+  }
+  if (destinoId) where.destinoId = destinoId;
+  if (choferId) where.choferId = choferId;
+  if (despachadorId) where.despachadorId = despachadorId;
+  if (origen) where.items = { some: { origen } };
+
+  const despachos = await prisma.despacho.findMany({
+    where,
+    include: {
+      destino: true,
+      despachador: true,
+      chofer: true,
+      anuladoPor: true,
+      correccionDe: { select: { numero: true } },
+      corregidoPor: { select: { numero: true } },
+      items: { select: { cantidad: true } },
+    },
+    orderBy: { fechaHora: "desc" },
+  });
+
+  // Plano y en el mismo orden que ya trae la consulta (fechaHora desc): el
+  // despacho mas reciente siempre primero, sin reagrupar ni reordenar por
+  // nombre de destino.
+  const despachosPlanos = despachos.map((desp) => ({
+    id: desp.id,
+    numero: desp.numero,
+    destinoId: desp.destinoId,
+    destinoNombre: desp.destino.nombre,
+    fechaHora: desp.fechaHora,
+    despachador: desp.despachador.nombre,
+    despachadorId: desp.despachadorId,
+    despachadoEn: desp.despachadoEn,
+    chofer: desp.chofer.nombre,
+    choferId: desp.choferId,
+    choferConfirmadoEn: desp.choferConfirmadoEn,
+    estado: desp.estado,
+    total: desp.total !== null ? Number(desp.total) : null,
+    unidades: desp.items.reduce((acc, it) => acc + it.cantidad, 0),
+    motivoAnulacion: desp.motivoAnulacion,
+    anuladoEn: desp.anuladoEn,
+    anuladoPor: desp.anuladoPor?.nombre ?? null,
+    corrigeANumero: desp.correccionDe?.numero ?? null,
+    corregidoPorNumero: desp.corregidoPor?.numero ?? null,
+  }));
+
+  return NextResponse.json({ fecha, despachos: despachosPlanos });
+}

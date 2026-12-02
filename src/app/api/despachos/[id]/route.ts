@@ -1,0 +1,58 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+
+export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+
+  const despacho = await prisma.despacho.findUnique({
+    where: { id },
+    include: {
+      destino: true,
+      despachador: true,
+      chofer: true,
+      anuladoPor: true,
+      correccionDe: { select: { numero: true } },
+      corregidoPor: { select: { numero: true } },
+      items: { include: { producto: true }, orderBy: [{ origen: "asc" }, { producto: { nombre: "asc" } }] },
+    },
+  });
+
+  if (!despacho) {
+    return NextResponse.json({ error: "Despacho no encontrado" }, { status: 404 });
+  }
+
+  return NextResponse.json({
+    id: despacho.id,
+    numero: despacho.numero,
+    fechaHora: despacho.fechaHora,
+    despachador: despacho.despachador.nombre,
+    despachadorId: despacho.despachadorId,
+    despachadoEn: despacho.despachadoEn,
+    chofer: despacho.chofer.nombre,
+    choferId: despacho.choferId,
+    choferConfirmadoEn: despacho.choferConfirmadoEn,
+    notas: despacho.notas,
+    estado: despacho.estado,
+    total: despacho.total !== null ? Number(despacho.total) : null,
+    motivoAnulacion: despacho.motivoAnulacion,
+    anuladoEn: despacho.anuladoEn,
+    anuladoPor: despacho.anuladoPor?.nombre ?? null,
+    corrigeANumero: despacho.correccionDe?.numero ?? null,
+    corregidoPorNumero: despacho.corregidoPor?.numero ?? null,
+    destino: {
+      id: despacho.destino.id,
+      nombre: despacho.destino.nombre,
+      grupo: despacho.destino.grupo,
+      imprimirPrecios: despacho.destino.imprimirPrecios,
+    },
+    items: despacho.items.map((it) => ({
+      id: it.id,
+      productoId: it.productoId,
+      nombre: it.producto.nombre,
+      origen: it.origen,
+      cantidad: it.cantidad,
+      precioUnitario: it.precioUnitario !== null ? Number(it.precioUnitario) : null,
+      subtotal: it.subtotal !== null ? Number(it.subtotal) : null,
+    })),
+  });
+}

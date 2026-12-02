@@ -1,0 +1,62 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { rechazarSiNoAdmin } from "@/lib/admin-guard";
+
+const GRUPOS_VALIDOS = ["EXTERNO", "INTERNO"];
+const ORIGENES_VALIDOS = ["REPOSTERIA", "EDIFICIO", "HELADERIA"];
+
+export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const noAutorizado = await rechazarSiNoAdmin();
+  if (noAutorizado) return noAutorizado;
+
+  const { id } = await params;
+  const body = await req.json().catch(() => null);
+  if (!body) return NextResponse.json({ error: "JSON invalido" }, { status: 400 });
+
+  const data: {
+    nombre?: string;
+    grupo?: "EXTERNO" | "INTERNO";
+    listaPrecioId?: string | null;
+    activo?: boolean;
+    imprimirPrecios?: boolean;
+    origenesOcultos?: ("REPOSTERIA" | "EDIFICIO" | "HELADERIA")[];
+  } = {};
+
+  if (typeof body.nombre === "string" && body.nombre.trim().length > 0) data.nombre = body.nombre.trim();
+  if (typeof body.grupo === "string" && GRUPOS_VALIDOS.includes(body.grupo)) {
+    data.grupo = body.grupo;
+    if (body.grupo === "INTERNO") data.listaPrecioId = null;
+  }
+  if (typeof body.listaPrecioId === "string") data.listaPrecioId = body.listaPrecioId;
+  if (body.listaPrecioId === null) data.listaPrecioId = null;
+  if (typeof body.activo === "boolean") data.activo = body.activo;
+  if (typeof body.imprimirPrecios === "boolean") data.imprimirPrecios = body.imprimirPrecios;
+  if (Array.isArray(body.origenesOcultos) && body.origenesOcultos.every((o: unknown) => ORIGENES_VALIDOS.includes(o as string))) {
+    data.origenesOcultos = body.origenesOcultos;
+  }
+
+  try {
+    const destino = await prisma.destino.update({ where: { id }, data });
+    return NextResponse.json(destino);
+  } catch {
+    return NextResponse.json({ error: "Ya existe un destino con ese nombre" }, { status: 409 });
+  }
+}
+
+export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const noAutorizado = await rechazarSiNoAdmin();
+  if (noAutorizado) return noAutorizado;
+
+  const { id } = await params;
+  const despachos = await prisma.despacho.count({ where: { destinoId: id } });
+  if (despachos > 0) {
+    return NextResponse.json(
+      { error: `Este destino tiene ${despachos} despacho(s) en el historial. Desactivalo en vez de borrarlo.` },
+      { status: 409 }
+    );
+  }
+
+  await prisma.destinoProductoOculto.deleteMany({ where: { destinoId: id } });
+  await prisma.destino.delete({ where: { id } });
+  return NextResponse.json({ ok: true });
+}

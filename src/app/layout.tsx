@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Poppins, Nunito } from "next/font/google";
 import "./globals.css";
-import { DataProvider } from "@/lib/storage";
 import NavBar from "@/components/NavBar";
 import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
+import { TopBarOverrideProvider } from "@/components/TopBarOverrideContext";
 
 const poppins = Poppins({
   variable: "--font-poppins",
@@ -50,12 +50,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${poppins.variable} ${nunito.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-cream text-[15px] text-foreground sm:text-base">
-        <DataProvider>
+        <TopBarOverrideProvider>
           <NavBar />
           <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col pb-20 md:pb-6">
             {children}
           </main>
-        </DataProvider>
+        </TopBarOverrideProvider>
         <ServiceWorkerRegister />
       </body>
     </html>

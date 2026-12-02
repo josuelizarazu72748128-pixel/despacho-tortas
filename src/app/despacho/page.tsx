@@ -1,93 +1,344 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { MapPin, ArrowLeftRight, Search, Eraser, UserRound, Plus } from "lucide-react";
-import { useData } from "@/lib/storage";
-import { CATEGORIES, TORTA_MOLDES } from "@/lib/seed";
-import { CATEGORY_ICONS } from "@/lib/categoryIcons";
+import { MapPin, ArrowLeftRight, Search, Eraser, UserRound, Truck } from "lucide-react";
+import { getCategoryIcon } from "@/lib/categoryIcons";
 import { formatBs } from "@/lib/format";
 import Stepper from "@/components/Stepper";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import Toast, { type ToastData } from "@/components/Toast";
 import DispatchSummaryModal from "@/components/DispatchSummaryModal";
-import DispatchNote from "@/components/DispatchNote";
-import type { CategoryId, DispatchItem, DispatchRecord, Product } from "@/lib/types";
+import { useTopBarOverride } from "@/components/TopBarOverrideContext";
+import type {
+  CatalogoResponse,
+  DespachoDetalle,
+  Destino,
+  ItemSeleccionado,
+  OrigenProducto,
+  Persona,
+  ProductoCatalogo,
+} from "@/lib/types";
+import { ORIGENES, ORIGEN_LABEL } from "@/lib/types";
 
-function round(n: number) {
-  return Math.round(n * 100) / 100;
+const VARIANTE_LABELS: Record<string, string> = {
+  NORMAL: "Tortas normales",
+  ESPECIAL: "Especiales",
+  OREO_MARACUYA: "Oreo y Maracuyá",
+  ROSA_NEGRA: "Rosa Negra",
+  SEMI: "Semi especiales",
+  SEMI_PIL: "Semi especial con crema PIL",
+};
+const ORDEN_VARIANTES = ["NORMAL", "ESPECIAL", "SEMI", "OREO_MARACUYA", "ROSA_NEGRA", "SEMI_PIL"];
+
+// Altura aproximada de la barra fija (header + pestañas/categorías) que hay
+// que restar al saltar a una sección, para que su título no quede tapado.
+const OFFSET_SCROLL = 72;
+
+interface Seccion {
+  id: string;
+  titulo: string;
+  productos: ProductoCatalogo[];
+}
+
+function sinAcentos(texto: string): string {
+  return texto
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase();
 }
 
 export default function DespachoPage() {
-  const { data, saveDispatch, addDriver } = useData();
+  return (
+    <Suspense fallback={<div className="flex-1 px-4 py-10 text-sm font-semibold text-brown-soft">Cargando…</div>}>
+      <DespachoPageInner />
+    </Suspense>
+  );
+}
 
-  const [placeId, setPlaceId] = useState<string | null>(null);
+function DespachoPageInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const corrigiendoId = searchParams.get("corregir");
+  const correctorId = searchParams.get("corrector");
+
+  const [destinos, setDestinos] = useState<Destino[]>([]);
+  const [cargandoDestinos, setCargandoDestinos] = useState(true);
+  const [destinoId, setDestinoId] = useState<string | null>(null);
   const [showPlaceConfirm, setShowPlaceConfirm] = useState(false);
-  const [driverName, setDriverName] = useState("");
-  const [addingDriver, setAddingDriver] = useState(false);
-  const [newDriverText, setNewDriverText] = useState("");
-  const [category, setCategory] = useState<CategoryId | "all">("all");
+
+  const [despachadores, setDespachadores] = useState<Persona[]>([]);
+  const [cargandoDespachadores, setCargandoDespachadores] = useState(true);
+  const [despachadorId, setDespachadorId] = useState("");
+
+  const [choferes, setChoferes] = useState<Persona[]>([]);
+  const [cargandoChoferes, setCargandoChoferes] = useState(true);
+  const [choferId, setChoferId] = useState("");
+
+  const [pinDespachadorActivo, setPinDespachadorActivo] = useState(true);
+  const [pinChoferActivo, setPinChoferActivo] = useState(false);
+
+  const [seleccionWarning, setSeleccionWarning] = useState<string | null>(null);
+
+  const [catalogo, setCatalogo] = useState<CatalogoResponse | null>(null);
+  const [cargandoCatalogo, setCargandoCatalogo] = useState(false);
+
+  const [origenTab, setOrigenTab] = useState<OrigenProducto>("REPOSTERIA");
+  const [categoria, setCategoria] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [qty, setQty] = useState<Record<string, number>>({});
   const [showSummary, setShowSummary] = useState(false);
-  const [summaryDate, setSummaryDate] = useState("");
-  const [savedRecord, setSavedRecord] = useState<DispatchRecord | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
   const qtySnapshotRef = useRef<Record<string, number>>({});
 
-  const place = data.places.find((p) => p.id === placeId) ?? null;
-  const placePrices = useMemo(
-    () => (placeId ? data.prices[placeId] ?? {} : {}),
-    [data.prices, placeId]
-  );
+  const { setOverride } = useTopBarOverride();
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
+  const [barraFija, setBarraFija] = useState(false);
+  const [seccionActivaId, setSeccionActivaId] = useState<string | null>(null);
 
-  const hasQty = Object.values(qty).some((q) => q > 0);
-
-  const groups = useMemo(() => {
-    const cats = category === "all" ? CATEGORIES : CATEGORIES.filter((c) => c.id === category);
-    const term = search.trim().toLowerCase();
-    return cats
-      .map((cat) => {
-        const products = data.catalog
-          .filter(
-            (p) =>
-              p.category === cat.id &&
-              placePrices[p.id] !== undefined &&
-              (!term || p.name.toLowerCase().includes(term))
-          )
-          .sort((a, b) => a.order - b.order);
-        return { cat, products };
+  useEffect(() => {
+    fetch("/api/configuracion")
+      .then((r) => r.json())
+      .then((d) => {
+        setPinDespachadorActivo(Boolean(d.pinDespachadorActivo));
+        setPinChoferActivo(Boolean(d.pinChoferActivo));
+      });
+    fetch("/api/destinos")
+      .then((r) => r.json())
+      .then((data: Destino[]) => setDestinos(data))
+      .finally(() => setCargandoDestinos(false));
+    fetch("/api/personas?rol=DESPACHADOR")
+      .then((r) => r.json())
+      .then((data: Persona[]) => {
+        setDespachadores(data.filter((p) => p.activo));
+        if (correctorId) setDespachadorId(correctorId);
       })
-      .filter((g) => g.products.length > 0);
-  }, [data.catalog, placePrices, category, search]);
+      .finally(() => setCargandoDespachadores(false));
+    fetch("/api/personas?rol=CHOFER")
+      .then((r) => r.json())
+      .then((data: Persona[]) => setChoferes(data.filter((p) => p.activo)))
+      .finally(() => setCargandoChoferes(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const { total, unitCount, items } = useMemo(() => {
-    let sum = 0;
-    let units = 0;
-    const list: DispatchItem[] = [];
-    for (const p of data.catalog) {
-      const q = qty[p.id] ?? 0;
-      const price = placePrices[p.id];
-      if (q > 0 && price !== undefined) {
-        const subtotal = round(price * q);
-        sum += subtotal;
-        units += q;
-        list.push({ productId: p.id, name: p.name, category: p.category, qty: q, unitPrice: price, subtotal });
-      }
-    }
-    return { total: round(sum), unitCount: units, items: list };
-  }, [data.catalog, placePrices, qty]);
+  // Modo corrección: precarga destino, cantidades y chofer del despacho anulado.
+  useEffect(() => {
+    if (!corrigiendoId) return;
+    fetch(`/api/despachos/${corrigiendoId}`)
+      .then((r) => r.json())
+      .then((d: DespachoDetalle) => {
+        setChoferId(d.choferId);
+        elegirDestino({ id: d.destino.id } as Destino, () => {
+          const prefill: Record<string, number> = {};
+          d.items.forEach((it) => {
+            prefill[it.productoId] = it.cantidad;
+          });
+          setQty(prefill);
+        });
+      })
+      .catch(() => setError("No se pudo cargar el despacho a corregir."));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [corrigiendoId]);
 
-  function setProductQty(productId: string, value: number) {
-    setQty((prev) => ({ ...prev, [productId]: value }));
+  const destino = destinos.find((d) => d.id === destinoId) ?? null;
+  const esInterno = destino?.grupo === "INTERNO";
+
+  function elegirDestino(d: Destino, onCatalogoListo?: () => void) {
+    setDestinoId(d.id);
+    setCargandoCatalogo(true);
+    if (!onCatalogoListo) setQty({});
+    setOrigenTab("REPOSTERIA");
+    setCategoria("all");
+    setSearch("");
+    setError(null);
+    fetch(`/api/catalogo?destinoId=${d.id}`)
+      .then((r) => r.json())
+      .then((data: CatalogoResponse) => {
+        setCatalogo(data);
+        onCatalogoListo?.();
+      })
+      .catch(() => setError("No se pudo cargar el catálogo. Intenta de nuevo."))
+      .finally(() => setCargandoCatalogo(false));
   }
 
   function requestChangePlace() {
-    if (hasQty) {
-      setShowPlaceConfirm(true);
-    } else {
-      setPlaceId(null);
+    if (hasQty) setShowPlaceConfirm(true);
+    else {
+      setDestinoId(null);
+      setCatalogo(null);
     }
+  }
+
+  const productosPorId = useMemo(() => {
+    const mapa = new Map<string, ProductoCatalogo>();
+    catalogo?.categorias.forEach((c) => c.productos.forEach((p) => mapa.set(p.id, p)));
+    return mapa;
+  }, [catalogo]);
+
+  const hasQty = Object.values(qty).some((q) => q > 0);
+
+  const itemsSeleccionados: ItemSeleccionado[] = useMemo(() => {
+    return Object.entries(qty)
+      .map(([productoId, cantidad]) => {
+        const info = productosPorId.get(productoId);
+        if (!info || cantidad <= 0) return null;
+        return {
+          productoId,
+          nombre: info.nombre,
+          origen: info.origen,
+          cantidad,
+          precioUnitario: info.precio,
+          subtotal: info.precio !== null ? Math.round(info.precio * cantidad * 100) / 100 : null,
+        };
+      })
+      .filter((x): x is ItemSeleccionado => x !== null);
+  }, [qty, productosPorId]);
+
+  const unitCount = itemsSeleccionados.reduce((acc, it) => acc + it.cantidad, 0);
+  const total = esInterno ? null : itemsSeleccionados.reduce((acc, it) => acc + (it.subtotal ?? 0), 0);
+
+  // Pestañas de origen: solo las que tienen catalogo cargado y no estan
+  // ocultas para este destino (ej. el propio destino "Edificio" oculta la
+  // pestaña EDIFICIO).
+  const origenesConCatalogo = useMemo(() => {
+    const set = new Set<OrigenProducto>();
+    catalogo?.categorias.forEach((c) => set.add(c.origen));
+    return set;
+  }, [catalogo]);
+  const origenesVisibles = useMemo(() => {
+    const ocultos = destino?.origenesOcultos ?? [];
+    return ORIGENES.filter((o) => origenesConCatalogo.has(o) && !ocultos.includes(o));
+  }, [origenesConCatalogo, destino]);
+
+  // Si el origen activo no esta entre los visibles para este destino (ej.
+  // "Lidia" solo tiene EDIFICIO visible, nunca REPOSTERIA), salta al primer
+  // origen que si este disponible en vez de quedarse en una pestana vacia.
+  useEffect(() => {
+    if (origenesVisibles.length > 0 && !origenesVisibles.includes(origenTab)) {
+      setOrigenTab(origenesVisibles[0]);
+    }
+  }, [origenesVisibles, origenTab]);
+
+  // Tortas se divide en una sección por variante (Normal, Especial, Semi
+  // especial, y las exclusivas de Quintanilla si el destino las tiene) en vez
+  // de un solo bloque combinado, para que cada una sea un destino de salto
+  // independiente en la barra de categorías.
+  const secciones: Seccion[] = useMemo(() => {
+    if (!catalogo) return [];
+    const catsDelOrigen = catalogo.categorias.filter((c) => c.origen === origenTab);
+    const cats = categoria === "all" ? catsDelOrigen : catsDelOrigen.filter((c) => c.id === categoria);
+    const term = sinAcentos(search.trim());
+
+    const resultado: Seccion[] = [];
+    for (const cat of cats) {
+      const productosFiltrados = cat.productos.filter((p) => !term || sinAcentos(p.nombre).includes(term));
+      if (productosFiltrados.length === 0) continue;
+
+      if (cat.nombre === "Tortas") {
+        for (const varianteKey of ORDEN_VARIANTES) {
+          const deEstaVariante = productosFiltrados
+            .filter((p) => p.variante === varianteKey)
+            .sort((a, b) => (a.tamanioOrden ?? 99) - (b.tamanioOrden ?? 99));
+          if (deEstaVariante.length === 0) continue;
+          resultado.push({
+            id: `torta-${varianteKey}`,
+            titulo: VARIANTE_LABELS[varianteKey] ?? varianteKey,
+            productos: deEstaVariante,
+          });
+        }
+      } else {
+        resultado.push({ id: cat.id, titulo: cat.nombre, productos: productosFiltrados });
+      }
+    }
+    return resultado;
+  }, [catalogo, categoria, search, origenTab]);
+
+  function registrarSectionRef(id: string, el: HTMLElement | null) {
+    sectionRefs.current[id] = el;
+  }
+
+  function saltarASeccion(id: string) {
+    const el = sectionRefs.current[id];
+    if (!el) return;
+    const top = el.getBoundingClientRect().top + window.scrollY - OFFSET_SCROLL;
+    window.scrollTo({ top, behavior: "smooth" });
+  }
+
+  // Mientras se baja en la página, la barra fija de arriba (Inicio/Despacho/
+  // Historial) se reemplaza por la barra de categorías; al volver cerca del
+  // tope, reaparece la barra normal. También se resalta la sección visible.
+  useEffect(() => {
+    if (!destino) return;
+    let frame = 0;
+    function medir() {
+      const sentinel = sentinelRef.current;
+      setBarraFija(sentinel ? sentinel.getBoundingClientRect().top < 0 : false);
+
+      // Si ya se llegó al fondo de la página, la última sección no siempre
+      // alcanza a cruzar el umbral (no hay más contenido abajo para
+      // empujarla) — en ese caso se resalta igual como "activa".
+      const alFondo = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+      let actual: string | null = null;
+      for (const s of secciones) {
+        const el = sectionRefs.current[s.id];
+        if (!el) continue;
+        if (el.getBoundingClientRect().top - OFFSET_SCROLL <= 0) actual = s.id;
+      }
+      if (alFondo && secciones.length > 0) actual = secciones[secciones.length - 1].id;
+      setSeccionActivaId(actual);
+    }
+    function onScroll() {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        medir();
+      });
+    }
+    medir();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [destino, secciones]);
+
+  useEffect(() => {
+    if (!destino || !barraFija || secciones.length === 0) {
+      setOverride(null);
+      return;
+    }
+    // Sincroniza el contenido de la barra fija de NavBar con la sección
+    // visible actual: es la forma prevista de "portar" UI hacia ese slot
+    // compartido (ver TopBarOverrideContext), no estado derivado local.
+    setOverride(
+      <div className="flex w-full gap-2 overflow-x-auto px-4 py-2.5 sm:px-6">
+        {secciones.map((s) => {
+          const active = seccionActivaId === s.id;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => saltarASeccion(s.id)}
+              className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-bold transition-colors duration-150 active:scale-95 ${
+                active ? "gradient-btn text-white shadow-btn" : "bg-white text-brown-strong shadow-card"
+              }`}
+            >
+              {s.titulo}
+            </button>
+          );
+        })}
+      </div>
+    );
+    return () => setOverride(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [destino, barraFija, secciones, seccionActivaId]);
+
+  function setProductQty(productId: string, value: number) {
+    setQty((prev) => ({ ...prev, [productId]: value }));
   }
 
   function handleClearQuantities() {
@@ -100,32 +351,50 @@ export default function DespachoPage() {
     });
   }
 
-  function handleConfirmSave() {
-    if (!place) return;
-    const record = saveDispatch({
-      placeId: place.id,
-      placeName: place.name,
-      driverName: driverName.trim(),
-      dateISO: summaryDate || new Date().toISOString(),
-      items,
-      total,
-    });
-    setQty({});
-    setShowSummary(false);
-    setSavedRecord(record);
-    setToast({ message: "Despacho guardado en el historial" });
+  function handleOpenSummary() {
+    const faltantes: string[] = [];
+    if (!despachadorId) faltantes.push("un despachador");
+    if (!choferId) faltantes.push("un chofer");
+    if (faltantes.length > 0) {
+      setSeleccionWarning(`Elige ${faltantes.join(" y ")} antes de continuar.`);
+      return;
+    }
+    setSeleccionWarning(null);
+    setError(null);
+    setShowSummary(true);
   }
 
-  function handleAddDriver() {
-    const name = newDriverText.trim();
-    if (!name) return;
-    addDriver(name);
-    setDriverName(name);
-    setNewDriverText("");
-    setAddingDriver(false);
+  async function handleConfirmSave(despachadorPin: string, choferPin: string) {
+    if (!destino || itemsSeleccionados.length === 0 || !despachadorId || !choferId) return;
+    setGuardando(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/despachos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          destinoId: destino.id,
+          despachadorId,
+          despachadorPin: pinDespachadorActivo ? despachadorPin : undefined,
+          choferId,
+          choferPin: pinChoferActivo ? choferPin : undefined,
+          correccionDeId: corrigiendoId || undefined,
+          items: itemsSeleccionados.map((it) => ({ productoId: it.productoId, cantidad: it.cantidad })),
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "No se pudo guardar el despacho");
+      }
+      const data = await res.json();
+      router.push(`/despachos/${data.id}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error desconocido");
+      setGuardando(false);
+    }
   }
 
-  if (data.places.length === 0) {
+  if (!cargandoDestinos && destinos.length === 0) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-16 text-center">
         <MapPin size={40} className="text-orange-700" />
@@ -136,17 +405,57 @@ export default function DespachoPage() {
           Crea un lugar de destino para empezar a registrar despachos.
         </p>
         <Link
-          href="/lugares"
+          href="/admin"
           className="gradient-btn mt-2 flex h-[52px] items-center justify-center rounded-2xl px-6 text-base font-bold text-white shadow-btn active:scale-95"
         >
-          Ir a Lugares
+          Ir al panel
+        </Link>
+      </div>
+    );
+  }
+
+  if (!cargandoDespachadores && despachadores.length === 0) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-16 text-center">
+        <UserRound size={40} className="text-orange-700" />
+        <p className="font-heading text-lg font-bold text-brown-strong">
+          Todavía no hay despachadores registrados
+        </p>
+        <p className="text-sm font-semibold text-brown-soft">
+          Agrega al menos un despachador desde el panel para poder despachar.
+        </p>
+        <Link
+          href="/admin"
+          className="gradient-btn mt-2 flex h-[52px] items-center justify-center rounded-2xl px-6 text-base font-bold text-white shadow-btn active:scale-95"
+        >
+          Ir al panel
+        </Link>
+      </div>
+    );
+  }
+
+  if (!cargandoChoferes && choferes.length === 0) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-16 text-center">
+        <Truck size={40} className="text-orange-700" />
+        <p className="font-heading text-lg font-bold text-brown-strong">
+          Todavía no hay choferes registrados
+        </p>
+        <p className="text-sm font-semibold text-brown-soft">
+          Agrega al menos un chofer desde el panel para poder despachar.
+        </p>
+        <Link
+          href="/admin"
+          className="gradient-btn mt-2 flex h-[52px] items-center justify-center rounded-2xl px-6 text-base font-bold text-white shadow-btn active:scale-95"
+        >
+          Ir al panel
         </Link>
       </div>
     );
   }
 
   // --- Paso 1: elegir lugar ---
-  if (!place) {
+  if (!destino) {
     return (
       <div className="flex-1 px-4 py-5 sm:px-6">
         <p className="mb-1 text-sm font-extrabold uppercase tracking-wide text-orange-700">
@@ -155,30 +464,39 @@ export default function DespachoPage() {
         <h2 className="mb-4 font-heading text-xl font-bold text-brown-strong">
           ¿A qué lugar vas a despachar?
         </h2>
+        {cargandoDestinos && <p className="text-sm font-semibold text-brown-soft">Cargando…</p>}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-          {data.places.map((p) => (
+          {destinos.map((d) => (
             <button
-              key={p.id}
+              key={d.id}
               type="button"
-              onClick={() => setPlaceId(p.id)}
-              className="flex min-h-[96px] flex-col items-center justify-center gap-2 rounded-[20px] bg-white p-4 text-center shadow-card transition-transform duration-150 active:scale-95"
+              onClick={() => elegirDestino(d)}
+              disabled={cargandoCatalogo}
+              className="flex min-h-[96px] flex-col items-center justify-center gap-2 rounded-[20px] bg-white p-4 text-center shadow-card transition-transform duration-150 active:scale-95 disabled:opacity-50"
             >
               <MapPin size={24} className="text-orange-700" />
-              <span className="font-heading text-sm font-bold text-brown-strong">{p.name}</span>
+              <span className="font-heading text-sm font-bold text-brown-strong">{d.nombre}</span>
             </button>
           ))}
         </div>
+        {error && <p className="mt-4 font-semibold text-danger-text">{error}</p>}
       </div>
     );
   }
 
   return (
     <div className="flex flex-1 flex-col" style={{ paddingBottom: hasQty ? "96px" : "0" }}>
+      <div ref={sentinelRef} aria-hidden className="h-px w-full" />
       <div className="px-4 pt-4 sm:px-6">
+        {corrigiendoId && (
+          <p className="mb-2 rounded-xl bg-peach-light px-3 py-2 text-xs font-bold text-danger-text">
+            Corrigiendo el despacho anulado. Cambia solo lo que estaba mal y confirma.
+          </p>
+        )}
         <div className="flex items-center justify-between gap-3 rounded-2xl bg-peach-soft px-4 py-3">
           <div className="min-w-0">
             <p className="text-xs font-extrabold uppercase tracking-wide text-orange-700">Destino</p>
-            <p className="truncate font-heading text-base font-bold text-brown-strong">{place.name}</p>
+            <p className="truncate font-heading text-base font-bold text-brown-strong">{destino.nombre}</p>
           </div>
           <button
             type="button"
@@ -190,9 +508,15 @@ export default function DespachoPage() {
           </button>
         </div>
 
+        {esInterno && (
+          <p className="mt-2 rounded-xl bg-success-bg px-3 py-2 text-xs font-bold text-success-text">
+            Destino interno: no se cobra, solo se registra la cantidad de cada producto.
+          </p>
+        )}
+
         <div className="mt-3 flex items-center justify-between gap-2">
           <p className="flex items-center gap-1.5 text-sm font-bold text-brown-soft">
-            <UserRound size={16} /> Chofer (opcional)
+            <UserRound size={16} /> Despachador
           </p>
           {hasQty && (
             <button
@@ -205,49 +529,55 @@ export default function DespachoPage() {
           )}
         </div>
         <div className="mt-1.5 flex flex-wrap gap-2">
-          {data.drivers.map((d) => (
-            <button
-              key={d}
-              type="button"
-              onClick={() => setDriverName(driverName === d ? "" : d)}
-              className={`rounded-full px-4 py-2 text-sm font-bold transition-colors duration-150 active:scale-95 ${
-                driverName === d
-                  ? "gradient-btn text-white shadow-btn"
-                  : "bg-white text-brown-strong shadow-card"
-              }`}
-            >
-              {d}
-            </button>
-          ))}
-          {!addingDriver ? (
-            <button
-              type="button"
-              onClick={() => setAddingDriver(true)}
-              className="flex items-center gap-1 rounded-full bg-white px-4 py-2 text-sm font-bold text-brown-soft shadow-card active:scale-95"
-            >
-              <Plus size={14} /> Nuevo
-            </button>
-          ) : (
-            <div className="flex items-center gap-1.5">
-              <input
-                autoFocus
-                type="text"
-                value={newDriverText}
-                onChange={(e) => setNewDriverText(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleAddDriver()}
-                placeholder="Nombre del chofer"
-                className="h-10 w-36 rounded-full border-2 border-border-soft bg-white px-3 text-sm font-semibold focus:border-orange-700 focus:outline-none"
-              />
+          {despachadores.map((p) => {
+            const active = despachadorId === p.id;
+            return (
               <button
+                key={p.id}
                 type="button"
-                onClick={handleAddDriver}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-orange-700 text-white active:scale-90"
+                onClick={() => {
+                  setSeleccionWarning(null);
+                  setDespachadorId(p.id);
+                }}
+                className={`rounded-full px-4 py-2 text-sm font-bold transition-colors duration-150 active:scale-95 ${
+                  active ? "gradient-btn text-white shadow-btn" : "bg-white text-brown-strong shadow-card"
+                }`}
               >
-                <Plus size={16} />
+                {p.nombre}
               </button>
-            </div>
-          )}
+            );
+          })}
         </div>
+
+        <p className="mt-3 flex items-center gap-1.5 text-sm font-bold text-brown-soft">
+          <Truck size={16} /> Chofer
+        </p>
+        <div className="mt-1.5 flex flex-wrap gap-2">
+          {choferes.map((p) => {
+            const active = choferId === p.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  setSeleccionWarning(null);
+                  setChoferId(p.id);
+                }}
+                className={`rounded-full px-4 py-2 text-sm font-bold transition-colors duration-150 active:scale-95 ${
+                  active ? "gradient-btn text-white shadow-btn" : "bg-white text-brown-strong shadow-card"
+                }`}
+              >
+                {p.nombre}
+              </button>
+            );
+          })}
+        </div>
+
+        {seleccionWarning && (
+          <p className="mt-2 rounded-xl bg-peach-light px-3 py-2 text-xs font-bold text-danger-text">
+            {seleccionWarning}
+          </p>
+        )}
 
         <div className="relative mt-4">
           <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-brown-soft" />
@@ -260,32 +590,55 @@ export default function DespachoPage() {
           />
         </div>
 
+        {origenesVisibles.length > 1 && (
+          <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+            {origenesVisibles.map((o) => {
+              const active = origenTab === o;
+              return (
+                <button
+                  key={o}
+                  type="button"
+                  onClick={() => {
+                    setOrigenTab(o);
+                    setCategoria("all");
+                  }}
+                  className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-bold transition-colors duration-150 active:scale-95 ${
+                    active ? "gradient-btn text-white shadow-btn" : "bg-white text-brown-strong shadow-card"
+                  }`}
+                >
+                  {ORIGEN_LABEL[o]}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
           <button
             type="button"
-            onClick={() => setCategory("all")}
+            onClick={() => setCategoria("all")}
             className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-bold transition-colors duration-150 active:scale-95 ${
-              category === "all"
+              categoria === "all"
                 ? "gradient-btn text-white shadow-btn"
                 : "bg-white text-brown-strong shadow-card"
             }`}
           >
             Todos
           </button>
-          {CATEGORIES.map((cat) => {
-            const Icon = CATEGORY_ICONS[cat.id];
-            const active = category === cat.id;
+          {catalogo?.categorias.filter((cat) => cat.origen === origenTab).map((cat) => {
+            const Icon = getCategoryIcon(cat.nombre);
+            const active = categoria === cat.id;
             return (
               <button
                 key={cat.id}
                 type="button"
-                onClick={() => setCategory(cat.id)}
+                onClick={() => setCategoria(cat.id)}
                 className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-bold transition-colors duration-150 active:scale-95 ${
                   active ? "gradient-btn text-white shadow-btn" : "bg-white text-brown-strong shadow-card"
                 }`}
               >
                 <Icon size={16} />
-                {cat.label}
+                {cat.nombre}
               </button>
             );
           })}
@@ -293,35 +646,29 @@ export default function DespachoPage() {
       </div>
 
       <div className="flex-1 space-y-4 px-4 py-4 sm:px-6">
-        {groups.length === 0 && (
+        {cargandoCatalogo && (
+          <p className="py-10 text-center text-sm font-semibold text-brown-soft">Cargando catálogo…</p>
+        )}
+
+        {!cargandoCatalogo && secciones.length === 0 && (
           <p className="py-10 text-center text-sm font-semibold text-brown-soft">
             {search
               ? "No encontramos productos con ese nombre."
-              : "Este lugar no tiene precios cargados todavía. Ve a Precios para configurarlos."}
+              : "Este lugar no tiene productos todavía."}
           </p>
         )}
 
-        {groups.map(({ cat, products }) =>
-          cat.id === "tortas" ? (
-            <TortaMoldeSection
-              key={cat.id}
-              label={cat.label}
-              products={products}
-              placePrices={placePrices}
-              qty={qty}
-              onQtyChange={setProductQty}
-            />
-          ) : (
-            <GenericCategorySection
-              key={cat.id}
-              label={cat.label}
-              products={products}
-              placePrices={placePrices}
-              qty={qty}
-              onQtyChange={setProductQty}
-            />
-          )
-        )}
+        {secciones.map((s) => (
+          <GenericCategorySection
+            key={s.id}
+            sectionRef={(el) => registrarSectionRef(s.id, el)}
+            label={s.titulo}
+            products={s.productos}
+            esInterno={esInterno}
+            qty={qty}
+            onQtyChange={setProductQty}
+          />
+        ))}
       </div>
 
       {hasQty && (
@@ -331,16 +678,15 @@ export default function DespachoPage() {
               <span className="block text-xs font-extrabold uppercase tracking-wide text-brown-soft">
                 {unitCount} unidades
               </span>
-              <strong className="font-heading text-xl font-extrabold text-terracotta-dark">
-                {formatBs(total)}
-              </strong>
+              {total !== null && (
+                <strong className="font-heading text-xl font-extrabold text-terracotta-dark">
+                  {formatBs(total)}
+                </strong>
+              )}
             </div>
             <button
               type="button"
-              onClick={() => {
-                setSummaryDate(new Date().toISOString());
-                setShowSummary(true);
-              }}
+              onClick={handleOpenSummary}
               className="gradient-btn flex h-[52px] items-center justify-center rounded-2xl px-6 text-base font-bold text-white shadow-btn active:scale-95"
             >
               Ver resumen
@@ -360,7 +706,8 @@ export default function DespachoPage() {
             variant: "primary",
             onClick: () => {
               setShowPlaceConfirm(false);
-              setPlaceId(null);
+              setDestinoId(null);
+              setCatalogo(null);
             },
           },
           {
@@ -369,116 +716,54 @@ export default function DespachoPage() {
             onClick: () => {
               setQty({});
               setShowPlaceConfirm(false);
-              setPlaceId(null);
+              setDestinoId(null);
+              setCatalogo(null);
             },
           },
-          {
-            label: "Cancelar",
-            variant: "secondary",
-            onClick: () => setShowPlaceConfirm(false),
-          },
+          { label: "Cancelar", variant: "secondary", onClick: () => setShowPlaceConfirm(false) },
         ]}
       />
 
       <DispatchSummaryModal
         open={showSummary}
-        number={data.dispatchSeq + 1}
-        placeName={place.name}
-        driverName={driverName.trim()}
-        dateISO={summaryDate}
-        items={items}
+        placeName={destino.nombre}
+        despachadorNombre={despachadores.find((p) => p.id === despachadorId)?.nombre ?? ""}
+        choferNombre={choferes.find((p) => p.id === choferId)?.nombre ?? ""}
+        pedirPinDespachador={pinDespachadorActivo}
+        pedirPinChofer={pinChoferActivo}
+        items={itemsSeleccionados}
         total={total}
+        guardando={guardando}
+        error={error}
         onConfirm={handleConfirmSave}
         onClose={() => setShowSummary(false)}
       />
-
-      {savedRecord && <DispatchNote record={savedRecord} onClose={() => setSavedRecord(null)} />}
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }
 
-function TortaMoldeSection({
-  label,
-  products,
-  placePrices,
-  qty,
-  onQtyChange,
-}: {
-  label: string;
-  products: Product[];
-  placePrices: Record<string, number>;
-  qty: Record<string, number>;
-  onQtyChange: (productId: string, value: number) => void;
-}) {
-  const presentIds = useMemo(() => new Set(products.map((p) => p.id)), [products]);
-  const moldes = useMemo(
-    () =>
-      TORTA_MOLDES.map((molde) => ({
-        ...molde,
-        variants: molde.variants.filter((v) => presentIds.has(v.productId)),
-      })).filter((m) => m.variants.length > 0),
-    [presentIds]
-  );
-
-  if (moldes.length === 0) return null;
-
-  return (
-    <section>
-      <h2 className="mb-2 px-1 font-heading text-base font-bold text-brown-strong">{label}</h2>
-      <div className="space-y-3">
-        {moldes.map((molde) => (
-          <div key={molde.id} className="rounded-[20px] bg-white p-4 shadow-card">
-            <h3 className="mb-3 font-heading text-sm font-bold text-brown-strong">{molde.label}</h3>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {molde.variants.map((variant) => {
-                const price = placePrices[variant.productId] ?? 0;
-                const q = qty[variant.productId] ?? 0;
-                const active = q > 0;
-                return (
-                  <div
-                    key={variant.productId}
-                    className={`rounded-2xl p-3 transition-colors duration-150 ${
-                      active ? "bg-peach-soft" : "bg-cream-soft"
-                    }`}
-                  >
-                    <p className="text-sm font-bold text-brown-strong">{variant.label}</p>
-                    <p className="mb-2.5 text-xs font-bold text-terracotta">
-                      {formatBs(price)} c/u
-                      {q > 0 && <span> · {formatBs(round(price * q))}</span>}
-                    </p>
-                    <Stepper value={q} onChange={(val) => onQtyChange(variant.productId, val)} />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 function GenericCategorySection({
   label,
   products,
-  placePrices,
+  esInterno,
   qty,
   onQtyChange,
+  sectionRef,
 }: {
   label: string;
-  products: Product[];
-  placePrices: Record<string, number>;
+  products: ProductoCatalogo[];
+  esInterno: boolean;
   qty: Record<string, number>;
   onQtyChange: (productId: string, value: number) => void;
+  sectionRef?: (el: HTMLElement | null) => void;
 }) {
   return (
-    <section>
+    <section ref={sectionRef}>
       <h2 className="mb-2 px-1 font-heading text-base font-bold text-brown-strong">{label}</h2>
       <div className="space-y-2">
         {products.map((p) => {
-          const price = placePrices[p.id] ?? 0;
           const q = qty[p.id] ?? 0;
           const active = q > 0;
           return (
@@ -489,11 +774,15 @@ function GenericCategorySection({
               }`}
             >
               <div className="min-w-0 flex-1">
-                <p className="truncate font-bold text-brown-strong">{p.name}</p>
-                <p className="text-sm font-bold text-terracotta">
-                  {formatBs(price)} c/u
-                  {q > 0 && <span> · {formatBs(round(price * q))}</span>}
-                </p>
+                <p className="truncate font-bold text-brown-strong">{p.nombre}</p>
+                {!esInterno && (
+                  <p className="text-sm font-bold text-terracotta">
+                    {formatBs(p.precio)} c/u
+                    {p.precio !== null && q > 0 && (
+                      <span> · {formatBs(Math.round(p.precio * q * 100) / 100)}</span>
+                    )}
+                  </p>
+                )}
               </div>
               <Stepper value={q} onChange={(val) => onQtyChange(p.id, val)} />
             </div>

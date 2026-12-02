@@ -1,0 +1,213 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum EstadoDespacho {
+  GUARDADO
+  ANULADO
+}
+
+enum GrupoDestino {
+  EXTERNO // tiene lista de precios asignada, el despacho muestra total en Bs
+  INTERNO // tiendas propias de la duena (La Cancha, Edificio): sin precio, solo conteo
+}
+
+enum OrigenProducto {
+  REPOSTERIA
+  EDIFICIO
+  HELADERIA
+}
+
+// Fila unica (id = "global") con interruptores de configuracion del panel.
+model Configuracion {
+  id                   String  @id @default("global")
+  pinDespachadorActivo Boolean @default(true) // apagar solo en emergencias
+  pinChoferActivo      Boolean @default(false) // pedir tambien el PIN del chofer al finalizar
+
+  @@map("configuracion")
+}
+
+model ListaPrecio {
+  id        String    @id @default(cuid())
+  nombre    String    @unique
+  protegida Boolean   @default(false) // "Sacaba": plantilla base, no se puede eliminar
+  creadoEn  DateTime  @default(now())
+  destinos  Destino[]
+  precios   Precio[]
+
+  @@map("listas_precio")
+}
+
+model Destino {
+  id               String                  @id @default(cuid())
+  nombre           String                  @unique
+  grupo            GrupoDestino
+  listaPrecioId    String? // null solo para INTERNO
+  listaPrecio      ListaPrecio?            @relation(fields: [listaPrecioId], references: [id])
+  activo           Boolean                 @default(true)
+  // Si la boleta de este destino imprime precio unitario, subtotal y total,
+  // o solo productos y cantidades (algunas tiendas no deben ver precios).
+  // El precio/total siempre se guarda igual en la base, se vea o no.
+  imprimirPrecios  Boolean                 @default(false)
+  creadoEn         DateTime                @default(now())
+  // Pestanas de origen que no deben mostrarse para este destino (ej. el
+  // destino "Edificio" oculta la pestana EDIFICIO; "Heladeria" oculta HELADERIA).
+  origenesOcultos  OrigenProducto[]        @default([])
+  despachos        Despacho[]
+  productosOcultos DestinoProductoOculto[]
+
+  @@index([listaPrecioId])
+  @@map("destinos")
+}
+
+enum RolPersona {
+  CHOFER // quien lleva el despacho
+  DESPACHADOR // quien arma y despacha
+}
+
+model Persona {
+  id       String     @id @default(cuid())
+  nombre   String
+  rol      RolPersona
+  pinHash  String? // hash+sal del PIN de 4 digitos; null = todavia sin PIN asignado
+  activo   Boolean    @default(true)
+  creadoEn DateTime   @default(now())
+
+  despachosComoChofer      Despacho[] @relation("DespachoChofer")
+  despachosComoDespachador Despacho[] @relation("DespachoDespachador")
+  despachosAnulados        Despacho[] @relation("DespachoAnuladoPor")
+
+  @@unique([nombre, rol])
+  @@map("personas")
+}
+
+model Categoria {
+  id        String         @id @default(cuid())
+  nombre    String         @unique
+  orden     Int
+  activa    Boolean        @default(true)
+  // Cada categoria pertenece a un solo origen (evita colisiones de nombre,
+  // ej. "Masas" de Repostoria vs "Masas" de Heladeria son filas distintas).
+  origen    OrigenProducto @default(REPOSTERIA)
+  productos Producto[]
+
+  @@map("categorias")
+}
+
+model Producto {
+  id          String         @id @default(cuid())
+  codigo      String         @unique // ej. REP-NOR-08, EDI-PAN-001, HEL-CHZ-FRU
+  origen      OrigenProducto @default(REPOSTERIA)
+  // Unico por origen (no global): catalogos distintos pueden compartir un
+  // nombre comun, ej. "Rollo" existe tanto en Edificio como en Heladeria.
+  nombre      String
+  categoriaId String
+  categoria   Categoria @relation(fields: [categoriaId], references: [id])
+  activo      Boolean  @default(true)
+  creadoEn    DateTime @default(now())
+
+  // Usados solo por productos de la categoria "Tortas" para poder agrupar por
+  // molde en la pantalla de despacho/precios (una tarjeta por tamanio, una
+  // columna por variante), igual que la cuadricula que ya existia en la app.
+  tamanio      String? // "8","10","15","20","25","30","40","50","TL"
+  tamanioOrden Int?
+  variante     String? // "NORMAL","ESPECIAL","SEMI","SEMI_PIL","OREO_MARACUYA","ROSA_NEGRA"
+
+  precios          Precio[]
+  despachoItems    DespachoItem[]
+  ocultoEnDestinos DestinoProductoOculto[]
+
+  @@unique([origen, nombre])
+  @@index([categoriaId])
+  @@map("productos")
+}
+
+model Precio {
+  id            String      @id @default(cuid())
+  listaPrecioId String
+  listaPrecio   ListaPrecio @relation(fields: [listaPrecioId], references: [id], onDelete: Cascade)
+  productoId    String
+  producto      Producto    @relation(fields: [productoId], references: [id])
+  precio        Decimal?    @db.Decimal(10, 2) // null = sin precio todavia (se despacha igual, rayita, no suma)
+  incluido      Boolean     @default(true) // false = el producto no aparece para los destinos de esta lista
+  actualizadoEn DateTime    @updatedAt
+
+  @@unique([listaPrecioId, productoId])
+  @@map("precios")
+}
+
+// Excepcion puntual: ocultar un producto para UN destino especifico aunque
+// su lista lo incluya (caso: "Semi especial con crema PIL" visible solo en el
+// destino "Quintanilla", oculto en "Pucara" y "Villa Pagador" pese a compartir
+// la lista "Quintanilla").
+model DestinoProductoOculto {
+  id         String   @id @default(cuid())
+  destinoId  String
+  destino    Destino  @relation(fields: [destinoId], references: [id], onDelete: Cascade)
+  productoId String
+  producto   Producto @relation(fields: [productoId], references: [id], onDelete: Cascade)
+
+  @@unique([destinoId, productoId])
+  @@map("destino_producto_oculto")
+}
+
+model Despacho {
+  id                 String         @id @default(cuid())
+  numero             Int            @unique @default(autoincrement())
+  destinoId          String
+  destino            Destino        @relation(fields: [destinoId], references: [id])
+  fechaHora          DateTime       @default(now())
+  despachadorId      String
+  despachador        Persona        @relation("DespachoDespachador", fields: [despachadorId], references: [id])
+  despachadoEn       DateTime       @default(now()) // hora en la que el despachador confirmo su PIN
+  choferId           String
+  chofer             Persona        @relation("DespachoChofer", fields: [choferId], references: [id])
+  choferConfirmadoEn DateTime       @default(now()) // hora en la que el chofer confirmo su PIN
+  notas              String?
+  estado             EstadoDespacho @default(GUARDADO)
+  total              Decimal?       @db.Decimal(10, 2) // null si el destino es INTERNO (solo cuenta unidades)
+  creadoEn           DateTime       @default(now())
+  items              DespachoItem[]
+
+  // Anulacion: queda tachado en el historial, nunca se borra.
+  motivoAnulacion String?
+  anuladoEn       DateTime?
+  anuladoPorId    String?
+  anuladoPor      Persona?  @relation("DespachoAnuladoPor", fields: [anuladoPorId], references: [id])
+
+  // Correccion: el despacho nuevo enlaza al anulado que reemplaza.
+  correccionDeId String?   @unique
+  correccionDe   Despacho? @relation("Correccion", fields: [correccionDeId], references: [id])
+  corregidoPor   Despacho? @relation("Correccion")
+
+  @@index([destinoId])
+  @@index([despachadorId])
+  @@index([choferId])
+  @@index([fechaHora])
+  @@map("despachos")
+}
+
+model DespachoItem {
+  id             String         @id @default(cuid())
+  despachoId     String
+  despacho       Despacho       @relation(fields: [despachoId], references: [id], onDelete: Cascade)
+  productoId     String
+  producto       Producto       @relation(fields: [productoId], references: [id])
+  cantidad       Int
+  precioUnitario Decimal?       @db.Decimal(10, 2) // null = sin precio (no suma)
+  subtotal       Decimal?       @db.Decimal(10, 2)
+  // Congelado desde producto.origen al crear el despacho (igual patron que
+  // precioUnitario/subtotal); permite filtrar historial por origen aunque el
+  // producto cambie de categoria/origen mas adelante.
+  origen         OrigenProducto @default(REPOSTERIA)
+
+  @@index([despachoId])
+  @@index([productoId])
+  @@map("despacho_items")
+}

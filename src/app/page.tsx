@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Receipt, Package, Truck, TrendingUp } from "lucide-react";
-import { useData } from "@/lib/storage";
 import { formatBs } from "@/lib/format";
 import OnboardingGuide from "@/components/OnboardingGuide";
+import type { HistorialResponse } from "@/lib/types";
+
+const ONBOARDED_KEY = "despacho-tortas:onboarded";
 
 function localDateKey(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
@@ -14,37 +16,40 @@ function localDateKey(d: Date) {
 }
 
 export default function InicioPage() {
-  const { data, setOnboarded } = useData();
+  const [datos, setDatos] = useState<HistorialResponse | null>(null);
+  const [onboarded, setOnboarded] = useState(true);
 
-  // La fecha de hoy es un valor no determinista: se lee recién en el
-  // cliente (no durante el prerender) para no "congelar" el día del build.
-  const [todayKey, setTodayKey] = useState<string | null>(null);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setTodayKey(localDateKey(new Date()));
+    setOnboarded(window.localStorage.getItem(ONBOARDED_KEY) === "1");
+    const fecha = localDateKey(new Date());
+    fetch(`/api/despachos?fecha=${fecha}`)
+      .then((r) => r.json())
+      .then(setDatos)
+      .catch(() => setDatos({ fecha, despachos: [] }));
   }, []);
 
+  function finishOnboarding() {
+    window.localStorage.setItem(ONBOARDED_KEY, "1");
+    setOnboarded(true);
+  }
+
   const todayRecords = useMemo(() => {
-    if (!todayKey) return [];
-    return data.history.filter((h) => localDateKey(new Date(h.dateISO)) === todayKey);
-  }, [data.history, todayKey]);
+    if (!datos) return [];
+    return datos.despachos.filter((desp) => desp.estado === "GUARDADO");
+  }, [datos]);
 
-  const totalToday = todayRecords.reduce((sum, h) => sum + h.total, 0);
-  const unitsToday = todayRecords.reduce(
-    (sum, h) => sum + h.items.reduce((s, it) => s + it.qty, 0),
-    0
-  );
+  const totalToday = todayRecords.reduce((sum, h) => sum + (h.total ?? 0), 0);
+  const unitsToday = todayRecords.reduce((sum, h) => sum + h.unidades, 0);
 
-  const placeNames = [...new Set(todayRecords.map((h) => h.placeId))];
-  const byPlace = placeNames
-    .map((placeId) => {
-      const records = todayRecords.filter((h) => h.placeId === placeId);
-      return {
-        name: records[0].placeName,
-        total: records.reduce((sum, h) => sum + h.total, 0),
-      };
-    })
-    .sort((a, b) => b.total - a.total);
+  const byPlace = useMemo(() => {
+    const porDestino = new Map<string, number>();
+    for (const h of todayRecords) {
+      porDestino.set(h.destinoNombre, (porDestino.get(h.destinoNombre) ?? 0) + (h.total ?? 0));
+    }
+    return Array.from(porDestino.entries())
+      .map(([name, total]) => ({ name, total }))
+      .sort((a, b) => b.total - a.total);
+  }, [todayRecords]);
 
   const maxTotal = Math.max(1, ...byPlace.map((b) => b.total));
 
@@ -104,7 +109,7 @@ export default function InicioPage() {
         )}
       </section>
 
-      <OnboardingGuide open={!data.onboarded} onFinish={setOnboarded} />
+      <OnboardingGuide open={!onboarded} onFinish={finishOnboarding} />
     </div>
   );
 }

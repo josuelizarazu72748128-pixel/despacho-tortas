@@ -1,12 +1,15 @@
 import { CakeSlice, Cake, PieChart, Disc, Cookie, CupSoda, Package, type LucideIcon } from "lucide-react";
-import type { CategoryId } from "./types";
 
-export const CATEGORY_ICONS: Record<CategoryId, LucideIcon> = {
-  tortas: CakeSlice,
-  minis: Cake,
-  pays: PieChart,
-  brazos: Disc,
-  masas: Cookie,
-  vasos: CupSoda,
-  otros: Package,
+const CATEGORY_ICONS_POR_NOMBRE: Record<string, LucideIcon> = {
+  Tortas: CakeSlice,
+  "Otras semi especiales": Cake,
+  Pays: PieChart,
+  Brazos: Disc,
+  Masas: Cookie,
+  Vasos: CupSoda,
+  Otros: Package,
 };
+
+export function getCategoryIcon(nombre: string): LucideIcon {
+  return CATEGORY_ICONS_POR_NOMBRE[nombre] ?? Package;
+}

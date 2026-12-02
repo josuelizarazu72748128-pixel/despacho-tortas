@@ -152,21 +152,104 @@ input[type="number"] {
   animation: toast-in 180ms ease;
 }
 
-/* ---------- Impresión de la nota de despacho ---------- */
+/* ---------- Impresion termica 80mm (boleta y reportes admin) ----------
+   Cualquier pantalla que deba imprimirse envuelve su contenido en
+   #zona-impresion, con dos hijos: la vista bonita en pantalla (clase
+   print:hidden) y un bloque .ticket (clase "hidden print:block") con el
+   layout plano que de verdad sale impreso. Todo lo demas de la pagina
+   (botones, menus, barra de categorias) queda oculto automaticamente al
+   no estar dentro de #zona-impresion. */
 @media print {
+  @page {
+    size: 80mm auto;
+    margin: 0;
+  }
+
   body * {
     visibility: hidden;
   }
-  #nota-despacho,
-  #nota-despacho * {
+  #zona-impresion,
+  #zona-impresion * {
     visibility: visible;
   }
-  #nota-despacho {
+  #zona-impresion {
     position: absolute;
     inset: 0;
-    width: 100%;
+    width: 80mm;
     margin: 0;
-    padding: 16px;
+  }
+
+  .ticket {
+    width: 80mm;
+    padding: 2mm 3mm 6mm;
+    color: #000;
+    background: #fff;
+    font-family: Arial, "Segoe UI", "Liberation Sans", sans-serif;
+    font-weight: 700;
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  .ticket * {
+    color: #000 !important;
+    background: transparent !important;
     box-shadow: none !important;
+    border-color: #000 !important;
+    font-weight: 700 !important;
+  }
+  .ticket p {
+    margin: 0;
+  }
+  .ticket-empresa {
+    font-size: 15px;
+    text-align: center;
+  }
+  .ticket-destino {
+    font-size: 20px;
+    text-align: center;
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+  .ticket-meta {
+    margin-top: 4px;
+    font-size: 12px;
+  }
+  .ticket-anulado {
+    margin-top: 4px;
+    text-align: center;
+    font-size: 15px;
+  }
+  .ticket-grupo {
+    text-transform: uppercase;
+    font-size: 12px;
+    margin-top: 2px;
+  }
+  .ticket-sep {
+    border-top: 1px dashed #000;
+    margin: 5px 0;
+  }
+  .ticket-row {
+    display: grid;
+    grid-template-columns: 7mm 1fr auto;
+    gap: 2mm;
+    font-size: 13px;
+    padding: 1px 0;
+  }
+  .ticket-col-cant {
+    text-align: right;
+  }
+  .ticket-col-monto {
+    text-align: right;
+    white-space: nowrap;
+  }
+  .ticket-total-box {
+    margin-top: 6px;
+    border: 2px solid #000;
+    padding: 5px;
+    text-align: center;
+    font-size: 20px;
+  }
+  .ticket-notas {
+    margin-top: 6px;
+    font-size: 12px;
   }
 }
