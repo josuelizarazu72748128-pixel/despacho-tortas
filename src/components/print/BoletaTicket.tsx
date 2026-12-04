@@ -22,6 +22,9 @@ export default function BoletaTicket({ despacho }: { despacho: DespachoDetalle }
 
       {despacho.estado === "ANULADO" && <p className="ticket-anulado">** ANULADO **</p>}
       {despacho.corrigeANumero && <p>Corrige al despacho #{despacho.corrigeANumero}</p>}
+      {despacho.cargadoDespues && (
+        <p className="ticket-anulado">CARGADO DESPUÉS — reg. {formatDateTime(despacho.registradoEn)}</p>
+      )}
 
       <div className="ticket-sep" />
 

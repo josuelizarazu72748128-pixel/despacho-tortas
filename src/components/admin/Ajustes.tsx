@@ -8,6 +8,7 @@ import { guardarOptimista, useGuardando } from "@/lib/optimisticSave";
 interface Configuracion {
   pinDespachadorActivo: boolean;
   pinChoferActivo: boolean;
+  permitirCargaFechaAnterior: boolean;
 }
 
 export default function Ajustes() {
@@ -25,7 +26,7 @@ export default function Ajustes() {
     cargar();
   }, []);
 
-  async function guardar(cambios: Partial<Configuracion>, cual: "despachador" | "chofer") {
+  async function guardar(cambios: Partial<Configuracion>, cual: "despachador" | "chofer" | "cargaAnterior") {
     if (!config || estaGuardando(cual)) return;
     const anterior = config;
     marcarGuardando(cual, true);
@@ -68,6 +69,33 @@ export default function Ajustes() {
         label="Pedir PIN al chofer"
         description="Si está encendido, después del PIN del despachador también pide el PIN del chofer para confirmar que recibió la carga. Por defecto va apagado."
       />
+
+      <div className="border-t border-dashed border-border-soft pt-4">
+        <p className="mb-3 text-sm font-semibold text-brown-soft">
+          Temporal, para este mes de prueba: permite cargar despachos de días anteriores desde el panel.
+        </p>
+        <Toggle
+          checked={config.permitirCargaFechaAnterior}
+          onChange={() =>
+            guardar({ permitirCargaFechaAnterior: !config.permitirCargaFechaAnterior }, "cargaAnterior")
+          }
+          disabled={estaGuardando("cargaAnterior")}
+          label="Permitir cargar con fecha anterior"
+          description="Al apagarlo, esa pantalla deja de funcionar por completo, incluso para el administrador."
+        />
+        {config.permitirCargaFechaAnterior && (
+          <button
+            type="button"
+            onClick={() => window.open("/despacho?admin=1", "_blank")}
+            className="gradient-btn mt-3 flex h-[52px] w-full items-center justify-center rounded-2xl text-base font-bold text-white shadow-btn active:scale-95"
+          >
+            Cargar despacho con fecha anterior
+          </button>
+        )}
+        <p className="mt-2 text-xs font-semibold text-brown-soft">
+          Se abre en una pestaña nueva. No cierres ni recargues esta pestaña del panel mientras tanto.
+        </p>
+      </div>
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>

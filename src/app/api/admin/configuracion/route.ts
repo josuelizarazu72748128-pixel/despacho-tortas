@@ -14,6 +14,7 @@ export async function GET() {
   return NextResponse.json({
     pinDespachadorActivo: config.pinDespachadorActivo,
     pinChoferActivo: config.pinChoferActivo,
+    permitirCargaFechaAnterior: config.permitirCargaFechaAnterior,
   });
 }
 
@@ -22,11 +23,17 @@ export async function PATCH(req: Request) {
   if (noAutorizado) return noAutorizado;
 
   const body = await req.json().catch(() => null);
-  const data: { pinDespachadorActivo?: boolean; pinChoferActivo?: boolean } = {};
+  const data: { pinDespachadorActivo?: boolean; pinChoferActivo?: boolean; permitirCargaFechaAnterior?: boolean } = {};
   if (typeof body?.pinDespachadorActivo === "boolean") data.pinDespachadorActivo = body.pinDespachadorActivo;
   if (typeof body?.pinChoferActivo === "boolean") data.pinChoferActivo = body.pinChoferActivo;
+  if (typeof body?.permitirCargaFechaAnterior === "boolean") {
+    data.permitirCargaFechaAnterior = body.permitirCargaFechaAnterior;
+  }
   if (Object.keys(data).length === 0) {
-    return NextResponse.json({ error: "Falta pinDespachadorActivo o pinChoferActivo (boolean)" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Falta pinDespachadorActivo, pinChoferActivo o permitirCargaFechaAnterior (boolean)" },
+      { status: 400 }
+    );
   }
 
   const config = await prisma.configuracion.upsert({
@@ -38,5 +45,6 @@ export async function PATCH(req: Request) {
   return NextResponse.json({
     pinDespachadorActivo: config.pinDespachadorActivo,
     pinChoferActivo: config.pinChoferActivo,
+    permitirCargaFechaAnterior: config.permitirCargaFechaAnterior,
   });
 }

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { aCentavos, calcularSubtotalCentavos, centavosADecimal } from "@/lib/dinero";
 import { pinCoincide, pinTieneFormatoValido } from "@/lib/personaPin";
+import { estaAutenticadoAdmin } from "@/lib/pin";
 
 interface ItemEntrada {
   productoId: string;
@@ -17,6 +18,11 @@ interface CrearDespachoBody {
   notas?: string;
   correccionDeId?: string;
   items: ItemEntrada[];
+  // Solo para carga admin de despachos con fecha anterior (ver
+  // Configuracion.permitirCargaFechaAnterior). Se ignora/rechaza si quien
+  // llama no tiene sesion admin valida: un despachador nunca puede setear
+  // esto, sin importar lo que mande el cliente.
+  fechaHora?: string;
 }
 
 export async function POST(req: Request) {
@@ -27,7 +33,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "JSON invalido" }, { status: 400 });
   }
 
-  const { destinoId, despachadorId, despachadorPin, choferId, choferPin, notas, correccionDeId, items } = body;
+  const { destinoId, despachadorId, despachadorPin, choferId, choferPin, notas, correccionDeId, items, fechaHora } =
+    body;
 
   if (!destinoId || typeof destinoId !== "string") {
     return NextResponse.json({ error: "Falta destinoId" }, { status: 400 });
@@ -74,7 +81,31 @@ export async function POST(req: Request) {
     create: { id: "global" },
   });
 
-  if (config.pinDespachadorActivo) {
+  // Carga admin con fecha anterior: requiere sesion admin valida y el
+  // interruptor encendido, sin importar lo que diga el cliente. Si se
+  // cumple, no se pide ningun PIN (lo carga el administrador, no quien
+  // despacho realmente).
+  let fechaHoraBackdate: Date | undefined;
+  if (fechaHora !== undefined) {
+    const esAdmin = await estaAutenticadoAdmin();
+    if (!esAdmin) {
+      return NextResponse.json({ error: "No autorizado para cargar con fecha anterior" }, { status: 401 });
+    }
+    if (!config.permitirCargaFechaAnterior) {
+      return NextResponse.json({ error: "La carga con fecha anterior está apagada" }, { status: 403 });
+    }
+    const parsed = new Date(fechaHora);
+    if (Number.isNaN(parsed.getTime())) {
+      return NextResponse.json({ error: "Fecha inválida" }, { status: 400 });
+    }
+    if (parsed.getTime() > Date.now()) {
+      return NextResponse.json({ error: "La fecha no puede ser futura" }, { status: 400 });
+    }
+    fechaHoraBackdate = parsed;
+  }
+  const esCargaAdmin = fechaHoraBackdate !== undefined;
+
+  if (!esCargaAdmin && config.pinDespachadorActivo) {
     if (!pinTieneFormatoValido(despachadorPin)) {
       return NextResponse.json({ error: "El PIN del despachador debe tener 4 digitos" }, { status: 400 });
     }
@@ -89,7 +120,7 @@ export async function POST(req: Request) {
     }
   }
 
-  if (config.pinChoferActivo) {
+  if (!esCargaAdmin && config.pinChoferActivo) {
     if (!pinTieneFormatoValido(choferPin)) {
       return NextResponse.json({ error: "El PIN del chofer debe tener 4 digitos" }, { status: 400 });
     }
@@ -185,7 +216,7 @@ export async function POST(req: Request) {
     };
   });
 
-  const ahora = new Date();
+  const ahora = fechaHoraBackdate ?? new Date();
   const despacho = await prisma.despacho.create({
     data: {
       destinoId,
@@ -196,6 +227,7 @@ export async function POST(req: Request) {
       notas: notas?.trim() || null,
       total: destino.grupo === "INTERNO" ? null : hayPrecio ? centavosADecimal(totalCentavos) : 0,
       correccionDeId: correccionDeIdValido,
+      ...(fechaHoraBackdate ? { fechaHora: fechaHoraBackdate, cargadoDespues: true } : {}),
       items: { create: datosItems },
     },
   });
@@ -256,6 +288,7 @@ export async function GET(req: Request) {
     estado: desp.estado,
     total: desp.total !== null ? Number(desp.total) : null,
     unidades: desp.items.reduce((acc, it) => acc + it.cantidad, 0),
+    cargadoDespues: desp.cargadoDespues,
     motivoAnulacion: desp.motivoAnulacion,
     anuladoEn: desp.anuladoEn,
     anuladoPor: desp.anuladoPor?.nombre ?? null,

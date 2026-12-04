@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { MapPin, ArrowLeftRight, Search, Eraser, UserRound, Truck } from "lucide-react";
+import { MapPin, ArrowLeftRight, Search, Eraser, UserRound, Truck, Lock, CalendarClock } from "lucide-react";
 import { getCategoryIcon } from "@/lib/categoryIcons";
 import { formatBs } from "@/lib/format";
 import Stepper from "@/components/Stepper";
@@ -57,11 +57,40 @@ export default function DespachoPage() {
   );
 }
 
+function nowForDatetimeInput(): string {
+  const d = new Date();
+  d.setSeconds(0, 0);
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+}
+
 function DespachoPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const corrigiendoId = searchParams.get("corregir");
   const correctorId = searchParams.get("corrector");
+  const modoAdmin = searchParams.get("admin") === "1";
+
+  // Carga con fecha anterior (temporal, mes de prueba): solo si hay sesion
+  // admin valida Y el interruptor esta encendido. null = todavia verificando.
+  const [adminSesionValida, setAdminSesionValida] = useState<boolean | null>(null);
+  const [permitirCarga, setPermitirCarga] = useState<boolean | null>(null);
+  const [fechaBackdate, setFechaBackdate] = useState(nowForDatetimeInput());
+
+  useEffect(() => {
+    if (!modoAdmin) return;
+    fetch("/api/admin/configuracion")
+      .then(async (r) => {
+        if (!r.ok) {
+          setAdminSesionValida(false);
+          return;
+        }
+        const d = await r.json();
+        setAdminSesionValida(true);
+        setPermitirCarga(Boolean(d.permitirCargaFechaAnterior));
+      })
+      .catch(() => setAdminSesionValida(false));
+  }, [modoAdmin]);
 
   const [destinos, setDestinos] = useState<Destino[]>([]);
   const [cargandoDestinos, setCargandoDestinos] = useState(true);
@@ -355,6 +384,7 @@ function DespachoPageInner() {
     const faltantes: string[] = [];
     if (!despachadorId) faltantes.push("un despachador");
     if (!choferId) faltantes.push("un chofer");
+    if (modoAdmin && !fechaBackdate) faltantes.push("la fecha real del despacho");
     if (faltantes.length > 0) {
       setSeleccionWarning(`Elige ${faltantes.join(" y ")} antes de continuar.`);
       return;
@@ -375,10 +405,11 @@ function DespachoPageInner() {
         body: JSON.stringify({
           destinoId: destino.id,
           despachadorId,
-          despachadorPin: pinDespachadorActivo ? despachadorPin : undefined,
+          despachadorPin: !modoAdmin && pinDespachadorActivo ? despachadorPin : undefined,
           choferId,
-          choferPin: pinChoferActivo ? choferPin : undefined,
+          choferPin: !modoAdmin && pinChoferActivo ? choferPin : undefined,
           correccionDeId: corrigiendoId || undefined,
+          fechaHora: modoAdmin ? new Date(fechaBackdate).toISOString() : undefined,
           items: itemsSeleccionados.map((it) => ({ productoId: it.productoId, cantidad: it.cantidad })),
         }),
       });
@@ -454,6 +485,49 @@ function DespachoPageInner() {
     );
   }
 
+  // Carga con fecha anterior: pantalla bloqueada hasta confirmar sesion
+  // admin valida y el interruptor encendido. Nadie mas puede ver ni usar
+  // esta variante de la pantalla, aunque adivine el parametro admin=1.
+  if (modoAdmin && (adminSesionValida === null || (adminSesionValida && permitirCarga === null))) {
+    return <div className="flex-1 px-4 py-10 text-center text-sm font-semibold text-brown-soft">Verificando…</div>;
+  }
+  if (modoAdmin && adminSesionValida === false) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-16 text-center">
+        <Lock size={40} className="text-orange-700" />
+        <p className="font-heading text-lg font-bold text-brown-strong">Esta pantalla requiere el panel admin</p>
+        <p className="text-sm font-semibold text-brown-soft">
+          Entra primero en el panel administrativo (en otra pestaña) y vuelve a abrir este enlace.
+        </p>
+        <Link
+          href="/admin"
+          className="gradient-btn mt-2 flex h-[52px] items-center justify-center rounded-2xl px-6 text-base font-bold text-white shadow-btn active:scale-95"
+        >
+          Ir al panel
+        </Link>
+      </div>
+    );
+  }
+  if (modoAdmin && permitirCarga === false) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-16 text-center">
+        <Lock size={40} className="text-orange-700" />
+        <p className="font-heading text-lg font-bold text-brown-strong">
+          La carga con fecha anterior está apagada
+        </p>
+        <p className="text-sm font-semibold text-brown-soft">
+          Actívala en Ajustes (panel administrativo) para usar esta pantalla.
+        </p>
+        <Link
+          href="/admin"
+          className="gradient-btn mt-2 flex h-[52px] items-center justify-center rounded-2xl px-6 text-base font-bold text-white shadow-btn active:scale-95"
+        >
+          Ir al panel
+        </Link>
+      </div>
+    );
+  }
+
   // --- Paso 1: elegir lugar ---
   if (!destino) {
     return (
@@ -493,6 +567,11 @@ function DespachoPageInner() {
             Corrigiendo el despacho anulado. Cambia solo lo que estaba mal y confirma.
           </p>
         )}
+        {modoAdmin && (
+          <p className="mb-2 flex items-center gap-1.5 rounded-xl bg-peach-light px-3 py-2 text-xs font-bold text-danger-text">
+            <Lock size={14} /> Modo administrador: carga de despacho con fecha anterior. No pide PIN.
+          </p>
+        )}
         <div className="flex items-center justify-between gap-3 rounded-2xl bg-peach-soft px-4 py-3">
           <div className="min-w-0">
             <p className="text-xs font-extrabold uppercase tracking-wide text-orange-700">Destino</p>
@@ -512,6 +591,21 @@ function DespachoPageInner() {
           <p className="mt-2 rounded-xl bg-success-bg px-3 py-2 text-xs font-bold text-success-text">
             Destino interno: no se cobra, solo se registra la cantidad de cada producto.
           </p>
+        )}
+
+        {modoAdmin && (
+          <div className="mt-3">
+            <label className="mb-1 flex items-center gap-1.5 text-sm font-bold text-brown-soft">
+              <CalendarClock size={16} /> Fecha y hora real del despacho
+            </label>
+            <input
+              type="datetime-local"
+              value={fechaBackdate}
+              max={nowForDatetimeInput()}
+              onChange={(e) => setFechaBackdate(e.target.value)}
+              className="h-12 w-full rounded-2xl border-2 border-border-soft bg-white px-3 text-base font-semibold focus:border-orange-700 focus:outline-none"
+            />
+          </div>
         )}
 
         <div className="mt-3 flex items-center justify-between gap-2">
@@ -729,8 +823,8 @@ function DespachoPageInner() {
         placeName={destino.nombre}
         despachadorNombre={despachadores.find((p) => p.id === despachadorId)?.nombre ?? ""}
         choferNombre={choferes.find((p) => p.id === choferId)?.nombre ?? ""}
-        pedirPinDespachador={pinDespachadorActivo}
-        pedirPinChofer={pinChoferActivo}
+        pedirPinDespachador={!modoAdmin && pinDespachadorActivo}
+        pedirPinChofer={!modoAdmin && pinChoferActivo}
         items={itemsSeleccionados}
         total={total}
         guardando={guardando}

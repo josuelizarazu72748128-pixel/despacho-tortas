@@ -13,6 +13,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       anuladoPor: true,
       correccionDe: { select: { numero: true } },
       corregidoPor: { select: { numero: true } },
+      pago: true,
       items: {
         include: { producto: { include: { categoria: true } } },
         orderBy: [
@@ -43,11 +44,23 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     notas: despacho.notas,
     estado: despacho.estado,
     total: despacho.total !== null ? Number(despacho.total) : null,
+    cargadoDespues: despacho.cargadoDespues,
+    registradoEn: despacho.creadoEn,
     motivoAnulacion: despacho.motivoAnulacion,
     anuladoEn: despacho.anuladoEn,
     anuladoPor: despacho.anuladoPor?.nombre ?? null,
     corrigeANumero: despacho.correccionDe?.numero ?? null,
     corregidoPorNumero: despacho.corregidoPor?.numero ?? null,
+    pago:
+      despacho.pago === null
+        ? null
+        : {
+            id: despacho.pago.id,
+            fecha: despacho.pago.fecha,
+            monto: Number(despacho.pago.monto),
+            formaPago: despacho.pago.formaPago,
+            recibidoPor: despacho.pago.recibidoPor,
+          },
     destino: {
       id: despacho.destino.id,
       nombre: despacho.destino.nombre,

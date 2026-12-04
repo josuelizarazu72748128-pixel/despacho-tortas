@@ -4,9 +4,9 @@ import type { DespachoItemDetalle } from "./types";
 // la nota de venta escrita a mano. Todo lo demas (Partidas y minis, Pays,
 // Brazos, Masas, Vasos, Otros, Insumos, Edificio, Heladeria) va suelto, sin
 // encabezado ni total propio.
-type Tier = "NORMALES" | "SEMI_ESPECIALES" | "ESPECIALES";
+export type Tier = "NORMALES" | "SEMI_ESPECIALES" | "ESPECIALES";
 
-const TIER_LABEL: Record<Tier, string> = {
+export const TIER_LABEL: Record<Tier, string> = {
   NORMALES: "Normales",
   SEMI_ESPECIALES: "Semi especiales",
   ESPECIALES: "Especiales",
@@ -19,9 +19,9 @@ const TIER_ABREV: Record<Tier, string> = {
   ESPECIALES: "ESPECIAL",
 };
 
-const TIER_ORDEN: Tier[] = ["NORMALES", "SEMI_ESPECIALES", "ESPECIALES"];
+export const TIER_ORDEN: Tier[] = ["NORMALES", "SEMI_ESPECIALES", "ESPECIALES"];
 
-const VARIANTE_TIER: Record<string, Tier> = {
+export const VARIANTE_TIER: Record<string, Tier> = {
   NORMAL: "NORMALES",
   SEMI: "SEMI_ESPECIALES",
   SEMI_PIL: "SEMI_ESPECIALES",

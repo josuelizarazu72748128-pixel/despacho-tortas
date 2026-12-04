@@ -82,6 +82,16 @@ export interface DespachoItemDetalle {
   subtotal: number | null;
 }
 
+export type FormaPago = "EFECTIVO" | "QR";
+
+export interface PagoDespacho {
+  id: string;
+  fecha: string;
+  monto: number;
+  formaPago: FormaPago;
+  recibidoPor: string;
+}
+
 export interface DespachoDetalle {
   id: string;
   numero: number;
@@ -95,6 +105,11 @@ export interface DespachoDetalle {
   notas: string | null;
   estado: "GUARDADO" | "ANULADO";
   total: number | null; // null = destino INTERNO, solo se cuentan unidades
+  // Temporal (mes de prueba): true = lo cargo el administrador despues, con
+  // fechaHora distinta al momento real de registro (registradoEn).
+  cargadoDespues: boolean;
+  registradoEn: string;
+  pago: PagoDespacho | null;
   motivoAnulacion: string | null;
   anuladoEn: string | null;
   anuladoPor: string | null;
@@ -119,6 +134,7 @@ export interface HistorialDespacho {
   estado: "GUARDADO" | "ANULADO";
   total: number | null;
   unidades: number;
+  cargadoDespues: boolean;
   motivoAnulacion: string | null;
   anuladoEn: string | null;
   anuladoPor: string | null;

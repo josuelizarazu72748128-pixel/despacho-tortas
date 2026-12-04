@@ -3,17 +3,23 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Printer, MessageCircle, ArrowLeft } from "lucide-react";
+import { Printer, MessageCircle, ArrowLeft, Wallet } from "lucide-react";
 import { formatBs, formatDateTime } from "@/lib/format";
 import { buildWhatsAppShareUrl } from "@/lib/dispatchText";
 import { agruparBoleta } from "@/lib/agruparBoleta";
 import BoletaTicket from "@/components/print/BoletaTicket";
-import type { DespachoDetalle } from "@/lib/types";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import type { DespachoDetalle, FormaPago } from "@/lib/types";
+
+const FORMA_PAGO_LABEL: Record<FormaPago, string> = { EFECTIVO: "Efectivo", QR: "QR" };
 
 export default function DetalleDespachoClient({ id }: { id: string }) {
   const [despacho, setDespacho] = useState<DespachoDetalle | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [mostrarPagoDialog, setMostrarPagoDialog] = useState(false);
+  const [registrandoPago, setRegistrandoPago] = useState(false);
+  const [errorPago, setErrorPago] = useState<string | null>(null);
 
   useEffect(() => {
     fetch(`/api/despachos/${id}`)
@@ -25,6 +31,26 @@ export default function DetalleDespachoClient({ id }: { id: string }) {
       .catch((e) => setError(e.message))
       .finally(() => setCargando(false));
   }, [id]);
+
+  async function registrarPagoAlMomento(formaPago: FormaPago) {
+    setMostrarPagoDialog(false);
+    setRegistrandoPago(true);
+    setErrorPago(null);
+    try {
+      const res = await fetch(`/api/despachos/${id}/pagar`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ formaPago }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "No se pudo registrar el pago");
+      setDespacho((prev) => (prev ? { ...prev, pago: data } : prev));
+    } catch (e) {
+      setErrorPago(e instanceof Error ? e.message : "Error desconocido");
+    } finally {
+      setRegistrandoPago(false);
+    }
+  }
 
   if (cargando) {
     return <div className="flex-1 px-4 py-6 text-sm font-semibold text-brown-soft">Cargando…</div>;
@@ -102,6 +128,11 @@ export default function DetalleDespachoClient({ id }: { id: string }) {
             Corregido en el despacho #{despacho.corregidoPorNumero}
           </p>
         )}
+        {despacho.cargadoDespues && (
+          <p className="mt-2 rounded-xl bg-peach-light px-3 py-2 text-center text-xs font-bold text-danger-text">
+            Cargado después — registrado el {formatDateTime(despacho.registradoEn)}
+          </p>
+        )}
 
         <dl className="mt-4 space-y-1.5 text-sm">
           <div className="flex justify-between gap-3">
@@ -161,6 +192,27 @@ export default function DetalleDespachoClient({ id }: { id: string }) {
             </span>
           </div>
         )}
+
+        {despacho.destino.grupo === "EXTERNO" && despacho.estado === "GUARDADO" && despacho.total !== null && (
+          <div className="mt-2">
+            {despacho.pago ? (
+              <p className="rounded-2xl bg-success-bg px-4 py-3 text-center text-sm font-bold text-success-text">
+                Pagado al momento: {formatBs(despacho.pago.monto)} ({FORMA_PAGO_LABEL[despacho.pago.formaPago]})
+              </p>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setMostrarPagoDialog(true)}
+                disabled={registrandoPago}
+                className="flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-success-bg text-base font-bold text-success-text active:scale-95 disabled:opacity-60"
+              >
+                <Wallet size={18} />
+                {registrandoPago ? "Registrando…" : "Pagado al momento"}
+              </button>
+            )}
+            {errorPago && <p className="mt-1 text-center text-xs font-bold text-danger-text">{errorPago}</p>}
+          </div>
+        )}
       </div>
 
       <BoletaTicket despacho={despacho} />
@@ -191,6 +243,18 @@ export default function DetalleDespachoClient({ id }: { id: string }) {
           Nuevo despacho
         </Link>
       </div>
+
+      <ConfirmDialog
+        open={mostrarPagoDialog}
+        icon={<Wallet size={20} />}
+        title="¿Cómo se pagó?"
+        message={despacho.total !== null ? `Se registra un pago de ${formatBs(despacho.total)}.` : undefined}
+        actions={[
+          { label: "Efectivo", variant: "primary", onClick: () => registrarPagoAlMomento("EFECTIVO") },
+          { label: "QR", variant: "primary", onClick: () => registrarPagoAlMomento("QR") },
+          { label: "Cancelar", variant: "secondary", onClick: () => setMostrarPagoDialog(false) },
+        ]}
+      />
     </div>
   );
 }

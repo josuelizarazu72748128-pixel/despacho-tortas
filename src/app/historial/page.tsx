@@ -221,6 +221,9 @@ export default function HistorialPage() {
                   >
                     #{h.numero} · {h.destinoNombre}
                     {anulado && <span className="ml-2 text-xs font-bold text-danger-text no-underline">ANULADO</span>}
+                    {h.cargadoDespues && (
+                      <span className="ml-2 text-xs font-bold text-orange-700 no-underline">CARGADO DESPUÉS</span>
+                    )}
                   </p>
                   <p className={`text-sm font-semibold text-brown-soft ${anulado ? "line-through opacity-60" : ""}`}>
                     {formatDateTime(h.fechaHora)} · {h.unidades} unidad{h.unidades === 1 ? "" : "es"}

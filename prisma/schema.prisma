@@ -30,6 +30,10 @@ model Configuracion {
   id                   String  @id @default("global")
   pinDespachadorActivo Boolean @default(true) // apagar solo en emergencias
   pinChoferActivo      Boolean @default(false) // pedir tambien el PIN del chofer al finalizar
+  // Temporal, para el mes de prueba: permite cargar despachos con fecha
+  // anterior desde el panel. Al apagarlo, esa pantalla deja de funcionar
+  // (incluso para el administrador): ver POST /api/despachos.
+  permitirCargaFechaAnterior Boolean @default(true)
 
   @@map("configuracion")
 }
@@ -62,6 +66,9 @@ model Destino {
   origenesOcultos  OrigenProducto[]        @default([])
   despachos        Despacho[]
   productosOcultos DestinoProductoOculto[]
+  // Solo tiene sentido para destinos EXTERNO (los INTERNO no cobran, no
+  // llevan saldo).
+  pagos            Pago[]
 
   @@index([listaPrecioId])
   @@map("destinos")
@@ -177,8 +184,14 @@ model Despacho {
   notas              String?
   estado             EstadoDespacho @default(GUARDADO)
   total              Decimal?       @db.Decimal(10, 2) // null si el destino es INTERNO (solo cuenta unidades)
+  // true = lo cargo el administrador despues, con fechaHora distinta al
+  // momento real de registro (creadoEn). Temporal, para el mes de prueba
+  // (ver Configuracion.permitirCargaFechaAnterior). Nunca lo puede poner un
+  // despachador: solo el POST /api/despachos con sesion admin valida.
+  cargadoDespues     Boolean        @default(false)
   creadoEn           DateTime       @default(now())
   items              DespachoItem[]
+  pago               Pago?
 
   // Anulacion: queda tachado en el historial, nunca se borra.
   motivoAnulacion String?
@@ -215,4 +228,32 @@ model DespachoItem {
   @@index([despachoId])
   @@index([productoId])
   @@map("despacho_items")
+}
+
+enum FormaPago {
+  EFECTIVO
+  QR
+}
+
+// Registro simple de pagos de un destino EXTERNO (los INTERNO no cobran, no
+// llevan pagos ni saldo). Puede ser un pago suelto cargado desde el panel, o
+// el pago directo de "Pagado al momento" desde la boleta (despachoId seteado,
+// unico por despacho).
+model Pago {
+  id            String     @id @default(cuid())
+  destinoId     String
+  destino       Destino    @relation(fields: [destinoId], references: [id])
+  despachoId    String?    @unique
+  despacho      Despacho?  @relation(fields: [despachoId], references: [id])
+  fecha         DateTime
+  monto         Decimal    @db.Decimal(10, 2)
+  formaPago     FormaPago
+  recibidoPor   String
+  notas         String?
+  creadoEn      DateTime   @default(now())
+  actualizadoEn DateTime   @updatedAt
+
+  @@index([destinoId])
+  @@index([fecha])
+  @@map("pagos")
 }

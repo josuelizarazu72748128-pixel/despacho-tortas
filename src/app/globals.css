@@ -262,4 +262,111 @@ input[type="number"] {
     margin-top: 4px;
     font-size: 12px;
   }
+
+  /* ---------- Estado de cuenta en PDF (hoja carta) ----------
+     Pagina nombrada aparte de la del ticket (80mm): asi ambos tipos de
+     impresion conviven en el proyecto sin pisarse el tamano de hoja. */
+  @page pdf-carta {
+    size: letter;
+    margin: 16mm;
+  }
+  .pdf-reporte {
+    page: pdf-carta;
+    width: 100%;
+    color: #000;
+    background: #fff;
+    font-family: Arial, "Segoe UI", "Liberation Sans", sans-serif;
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  .pdf-reporte * {
+    color: #000 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    border-color: #000 !important;
+  }
+  .pdf-reporte p {
+    margin: 0;
+  }
+  .pdf-empresa {
+    font-size: 20px;
+    font-weight: 800;
+    text-align: center;
+  }
+  .pdf-sub {
+    text-align: center;
+    font-size: 12px;
+    font-weight: 600;
+    margin-top: 2px;
+  }
+  .pdf-seccion-titulo {
+    font-size: 13px;
+    font-weight: 800;
+    text-transform: uppercase;
+    margin-top: 16px;
+    margin-bottom: 6px;
+    border-bottom: 2px solid #000;
+    padding-bottom: 3px;
+  }
+  .pdf-resumen-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 4px 24px;
+    margin-top: 10px;
+    font-size: 12px;
+  }
+  .pdf-resumen-item {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .pdf-saldo-box {
+    margin-top: 10px;
+    border: 2px solid #000;
+    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .pdf-saldo-box .monto {
+    font-size: 22px;
+    font-weight: 800;
+  }
+  .pdf-tabla {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10.5px;
+  }
+  .pdf-tabla th {
+    text-align: left;
+    border-bottom: 1px solid #000;
+    padding: 3px 4px;
+    font-size: 9.5px;
+    text-transform: uppercase;
+  }
+  .pdf-tabla td {
+    padding: 2.5px 4px;
+    border-bottom: 1px solid #ccc;
+  }
+  .pdf-tabla td.num,
+  .pdf-tabla th.num {
+    text-align: right;
+    white-space: nowrap;
+  }
+  .pdf-tier-total td {
+    font-weight: 800;
+    border-top: 1px solid #000;
+    border-bottom: 2px solid #000;
+  }
+  .pdf-despacho {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 3px 0;
+    border-bottom: 1px solid #ddd;
+    font-size: 10.5px;
+  }
+  .pdf-despacho .detalle {
+    color: #444 !important;
+  }
 }

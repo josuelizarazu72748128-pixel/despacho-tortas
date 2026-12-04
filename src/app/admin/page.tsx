@@ -10,7 +10,8 @@ import Categorias from "@/components/admin/Categorias";
 import Listas from "@/components/admin/Listas";
 import Personas from "@/components/admin/Personas";
 import Ajustes from "@/components/admin/Ajustes";
-import ReporteCuentaMes from "@/components/admin/ReporteCuentaMes";
+import ReporteCuenta from "@/components/admin/ReporteCuenta";
+import Pagos from "@/components/admin/Pagos";
 
 type Tab =
   | "lugares"
@@ -21,6 +22,7 @@ type Tab =
   | "choferes"
   | "despachadores"
   | "reportes"
+  | "pagos"
   | "ajustes";
 
 const TABS: { id: Tab; label: string }[] = [
@@ -31,7 +33,8 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "listas", label: "Listas" },
   { id: "choferes", label: "Choferes" },
   { id: "despachadores", label: "Despachadores" },
-  { id: "reportes", label: "Cuenta del mes" },
+  { id: "reportes", label: "Cuentas" },
+  { id: "pagos", label: "Pagos" },
   { id: "ajustes", label: "Ajustes" },
 ];
 
@@ -176,7 +179,8 @@ export default function AdminPage() {
       {tab === "listas" && <Listas />}
       {tab === "choferes" && <Personas rol="CHOFER" etiqueta="Choferes" />}
       {tab === "despachadores" && <Personas rol="DESPACHADOR" etiqueta="Despachadores" />}
-      {tab === "reportes" && <ReporteCuentaMes />}
+      {tab === "reportes" && <ReporteCuenta />}
+      {tab === "pagos" && <Pagos />}
       {tab === "ajustes" && <Ajustes />}
     </main>
   );
