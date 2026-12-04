@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Printer, MessageCircle, ArrowLeft } from "lucide-react";
 import { formatBs, formatDateTime } from "@/lib/format";
 import { buildWhatsAppShareUrl } from "@/lib/dispatchText";
-import { agruparPorOrigen } from "@/lib/agruparOrigen";
+import { agruparBoleta } from "@/lib/agruparBoleta";
 import BoletaTicket from "@/components/print/BoletaTicket";
 import type { DespachoDetalle } from "@/lib/types";
 
@@ -41,8 +41,7 @@ export default function DetalleDespachoClient({ id }: { id: string }) {
     );
   }
 
-  const unidades = despacho.items.reduce((acc, it) => acc + it.cantidad, 0);
-  const grupos = agruparPorOrigen(despacho.items);
+  const { secciones, resumen } = agruparBoleta(despacho.items);
   const mostrarPrecios = despacho.destino.imprimirPrecios;
 
   return (
@@ -124,43 +123,61 @@ export default function DetalleDespachoClient({ id }: { id: string }) {
         </dl>
 
         <div className="mt-4 space-y-3 border-t border-dashed border-border-soft pt-3">
-          {grupos.map((grupo) => (
-            <div key={grupo.origen}>
-              {grupos.length > 1 && (
-                <p className="mb-1 text-xs font-extrabold uppercase tracking-wide text-orange-700">
-                  {grupo.label}
-                </p>
-              )}
-              <div className="space-y-1.5">
-                {grupo.items.map((it) => (
-                  <div key={it.id} className="flex items-center justify-between gap-3 text-sm">
-                    <span className="min-w-0 flex-1 text-brown">
-                      {it.cantidad} × {it.nombre}
-                    </span>
-                    {mostrarPrecios && (
-                      <span className="shrink-0 font-bold text-terracotta">{formatBs(it.subtotal)}</span>
-                    )}
-                  </div>
+          {secciones.map((seccion) => (
+            <div key={seccion.key}>
+              <p className="mb-1 text-xs font-extrabold uppercase tracking-wide text-orange-700">
+                {seccion.label}
+              </p>
+              <div className="space-y-1">
+                {seccion.lineas.map((linea) => (
+                  <p key={linea.id} className="text-sm font-bold text-brown">
+                    {linea.texto}
+                  </p>
                 ))}
               </div>
-              {grupos.length > 1 && mostrarPrecios && (
-                <div className="mt-1 flex justify-between gap-3 text-xs font-bold text-brown-soft">
-                  <span>Subtotal {grupo.label}</span>
-                  <span>{grupo.subtotal !== null ? formatBs(grupo.subtotal) : "—"}</span>
-                </div>
-              )}
+              <div className="mt-1 flex justify-between gap-3 border-t border-dashed border-border-soft pt-1 text-xs font-extrabold text-brown-strong">
+                <span>
+                  Total {seccion.label.toLowerCase()}: {seccion.unidades}
+                </span>
+                {mostrarPrecios && (
+                  <span className="text-terracotta">
+                    {seccion.subtotal !== null ? formatBs(seccion.subtotal) : "—"}
+                  </span>
+                )}
+              </div>
             </div>
           ))}
         </div>
 
-        <div className="mt-4 flex items-center justify-between rounded-2xl bg-peach-soft px-4 py-3">
-          <span className="font-heading text-sm font-bold text-terracotta-dark">
-            {mostrarPrecios && despacho.total !== null ? "Total" : "Total de unidades"}
-          </span>
-          <span className="font-heading text-xl font-extrabold text-terracotta-dark">
-            {mostrarPrecios && despacho.total !== null ? formatBs(despacho.total) : unidades}
-          </span>
+        <div className="mt-4 rounded-2xl bg-peach-soft px-4 py-3">
+          <p className="mb-1 text-center text-xs font-extrabold uppercase tracking-wide text-terracotta-dark">
+            Resumen
+          </p>
+          <div className="space-y-1">
+            {resumen.map((linea) => (
+              <div
+                key={linea.label}
+                className={
+                  linea.destacada
+                    ? "flex justify-between gap-3 border-t border-dashed border-terracotta-dark/30 pt-1 text-base font-extrabold text-terracotta-dark"
+                    : "flex justify-between gap-3 text-sm font-bold text-brown"
+                }
+              >
+                <span>{linea.label}</span>
+                <span>{linea.cantidad}</span>
+              </div>
+            ))}
+          </div>
         </div>
+
+        {mostrarPrecios && despacho.total !== null && (
+          <div className="mt-3 flex items-center justify-between rounded-2xl bg-peach-soft px-4 py-3">
+            <span className="font-heading text-sm font-bold text-terracotta-dark">Total</span>
+            <span className="font-heading text-xl font-extrabold text-terracotta-dark">
+              {formatBs(despacho.total)}
+            </span>
+          </div>
+        )}
       </div>
 
       <BoletaTicket despacho={despacho} />

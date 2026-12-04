@@ -73,6 +73,10 @@ export interface DespachoItemDetalle {
   productoId: string;
   nombre: string;
   origen: OrigenProducto;
+  categoria: string;
+  variante: string | null;
+  tamanio: string | null;
+  tamanioOrden: number | null;
   cantidad: number;
   precioUnitario: number | null;
   subtotal: number | null;

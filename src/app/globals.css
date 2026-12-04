@@ -241,6 +241,39 @@ input[type="number"] {
     text-align: right;
     white-space: nowrap;
   }
+  .ticket-linea {
+    font-size: 13px;
+    padding: 1px 0;
+  }
+  .ticket-total-grupo {
+    display: flex;
+    justify-content: space-between;
+    gap: 2mm;
+    font-size: 14px;
+    margin-top: 2px;
+    padding-top: 2px;
+    border-top: 1px solid #000;
+  }
+  .ticket-resumen-header {
+    text-align: center;
+    text-transform: uppercase;
+    font-size: 14px;
+    letter-spacing: 1px;
+    margin-bottom: 2px;
+  }
+  .ticket-resumen-linea {
+    display: flex;
+    justify-content: space-between;
+    gap: 2mm;
+    font-size: 13px;
+    padding: 1px 0;
+  }
+  .ticket-resumen-destacada {
+    font-size: 16px;
+    margin-top: 2px;
+    padding-top: 2px;
+    border-top: 1px solid #000;
+  }
   .ticket-total-box {
     margin-top: 6px;
     border: 2px solid #000;

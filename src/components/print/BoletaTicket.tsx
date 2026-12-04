@@ -1,5 +1,5 @@
 import { formatBs, formatDateTime } from "@/lib/format";
-import { agruparPorOrigen } from "@/lib/agruparOrigen";
+import { agruparBoleta } from "@/lib/agruparBoleta";
 import type { DespachoDetalle } from "@/lib/types";
 
 // Version para impresora termica de 80mm de la boleta: solo visible dentro
@@ -7,8 +7,7 @@ import type { DespachoDetalle } from "@/lib/types";
 // utilidades de Tailwind a proposito, para que siempre salga en negro puro.
 export default function BoletaTicket({ despacho }: { despacho: DespachoDetalle }) {
   const mostrarPrecios = despacho.destino.imprimirPrecios;
-  const unidades = despacho.items.reduce((acc, it) => acc + it.cantidad, 0);
-  const grupos = agruparPorOrigen(despacho.items);
+  const { secciones, resumen } = agruparBoleta(despacho.items);
 
   return (
     <div className="ticket hidden print:block">
@@ -26,34 +25,39 @@ export default function BoletaTicket({ despacho }: { despacho: DespachoDetalle }
 
       <div className="ticket-sep" />
 
-      {grupos.map((grupo) => (
-        <div key={grupo.origen}>
-          {grupos.length > 1 && <p className="ticket-grupo">{grupo.label}</p>}
-          {grupo.items.map((it) => (
-            <div key={it.id} className="ticket-row">
-              <span className="ticket-col-cant">{it.cantidad}</span>
-              <span className="ticket-col-nombre">{it.nombre}</span>
-              {mostrarPrecios && <span className="ticket-col-monto">{formatBs(it.subtotal)}</span>}
-            </div>
+      {secciones.map((seccion) => (
+        <div key={seccion.key}>
+          <p className="ticket-grupo">{seccion.label}</p>
+          {seccion.lineas.map((linea) => (
+            <p key={linea.id} className="ticket-linea">
+              {linea.texto}
+            </p>
           ))}
-          {grupos.length > 1 && mostrarPrecios && (
-            <div className="ticket-row">
-              <span className="ticket-col-cant" />
-              <span className="ticket-col-nombre">Subtotal {grupo.label}</span>
-              <span className="ticket-col-monto">{grupo.subtotal !== null ? formatBs(grupo.subtotal) : "—"}</span>
-            </div>
-          )}
-          <div className="ticket-sep" />
+          <div className="ticket-total-grupo">
+            <span>Total {seccion.label.toLowerCase()}: {seccion.unidades}</span>
+            {mostrarPrecios && (
+              <span>{seccion.subtotal !== null ? formatBs(seccion.subtotal) : "—"}</span>
+            )}
+          </div>
         </div>
       ))}
 
-      <div className="ticket-total-box">
-        {mostrarPrecios && despacho.total !== null ? (
-          <>TOTAL {formatBs(despacho.total)}</>
-        ) : (
-          <>TOTAL UNIDADES {unidades}</>
-        )}
-      </div>
+      <div className="ticket-sep" />
+
+      <p className="ticket-resumen-header">Resumen</p>
+      {resumen.map((linea) => (
+        <div
+          key={linea.label}
+          className={linea.destacada ? "ticket-resumen-destacada ticket-resumen-linea" : "ticket-resumen-linea"}
+        >
+          <span>{linea.label}:</span>
+          <span>{linea.cantidad}</span>
+        </div>
+      ))}
+
+      {mostrarPrecios && despacho.total !== null && (
+        <div className="ticket-total-box">TOTAL {formatBs(despacho.total)}</div>
+      )}
 
       {despacho.notas && <p className="ticket-notas">Notas: {despacho.notas}</p>}
     </div>

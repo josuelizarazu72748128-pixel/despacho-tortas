@@ -14,7 +14,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       correccionDe: { select: { numero: true } },
       corregidoPor: { select: { numero: true } },
       items: {
-        include: { producto: true },
+        include: { producto: { include: { categoria: true } } },
         orderBy: [
           { origen: "asc" },
           { producto: { categoria: { orden: "asc" } } },
@@ -59,6 +59,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       productoId: it.productoId,
       nombre: it.producto.nombre,
       origen: it.origen,
+      categoria: it.producto.categoria.nombre,
+      variante: it.producto.variante,
+      tamanio: it.producto.tamanio,
+      tamanioOrden: it.producto.tamanioOrden,
       cantidad: it.cantidad,
       precioUnitario: it.precioUnitario !== null ? Number(it.precioUnitario) : null,
       subtotal: it.subtotal !== null ? Number(it.subtotal) : null,
