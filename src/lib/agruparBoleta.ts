@@ -1,16 +1,22 @@
 import type { DespachoItemDetalle } from "./types";
-import { agruparPorOrigen } from "./agruparOrigen";
 
-// Las 3 secciones en las que se divide "Tortas" en la boleta, imitando la
-// nota de venta escrita a mano. El resto de categorias (Partidas y minis,
-// Pays, Brazos, Masas, Vasos, Otros, Insumos, Edificio, Heladeria) no tiene
-// este concepto y se sigue agrupando por origen, como ya hacia agruparOrigen.
+// Unica agrupacion/total de la boleta: las 3 secciones de "Tortas", imitando
+// la nota de venta escrita a mano. Todo lo demas (Partidas y minis, Pays,
+// Brazos, Masas, Vasos, Otros, Insumos, Edificio, Heladeria) va suelto, sin
+// encabezado ni total propio.
 type Tier = "NORMALES" | "SEMI_ESPECIALES" | "ESPECIALES";
 
 const TIER_LABEL: Record<Tier, string> = {
   NORMALES: "Normales",
   SEMI_ESPECIALES: "Semi especiales",
   ESPECIALES: "Especiales",
+};
+
+// Abreviatura del total al costado del grupo: "14 T. NORMAL".
+const TIER_ABREV: Record<Tier, string> = {
+  NORMALES: "NORMAL",
+  SEMI_ESPECIALES: "SEMI",
+  ESPECIALES: "ESPECIAL",
 };
 
 const TIER_ORDEN: Tier[] = ["NORMALES", "SEMI_ESPECIALES", "ESPECIALES"];
@@ -75,79 +81,42 @@ export interface LineaBoleta {
   texto: string;
 }
 
-export interface SeccionBoleta {
-  key: string;
+export interface SeccionTorta {
+  key: Tier;
   label: string;
+  abrev: string;
   lineas: LineaBoleta[];
   unidades: number;
   subtotal: number | null;
 }
 
-export interface ResumenLinea {
-  label: string;
-  cantidad: number;
-  destacada: boolean;
-}
-
 export interface BoletaAgrupada {
-  secciones: SeccionBoleta[];
-  resumen: ResumenLinea[];
+  seccionesTorta: SeccionTorta[];
+  lineasResto: LineaBoleta[];
+  totalUnidades: number;
 }
 
 export function agruparBoleta(items: DespachoItemDetalle[]): BoletaAgrupada {
   const tortas = items.filter((it) => it.categoria === "Tortas");
   const resto = items.filter((it) => it.categoria !== "Tortas");
 
-  const seccionesTorta: SeccionBoleta[] = TIER_ORDEN.map((tier) => {
+  const seccionesTorta: SeccionTorta[] = TIER_ORDEN.map((tier) => {
     const itemsTier = tortas
       .filter((it) => it.variante && VARIANTE_TIER[it.variante] === tier)
       .sort((a, b) => (a.tamanioOrden ?? 99) - (b.tamanioOrden ?? 99) || a.nombre.localeCompare(b.nombre));
     return {
       key: tier,
       label: TIER_LABEL[tier],
+      abrev: TIER_ABREV[tier],
       lineas: itemsTier.map((it) => ({ id: it.id, texto: textoLinea(it) })),
       unidades: itemsTier.reduce((acc, it) => acc + it.cantidad, 0),
       subtotal: sumarSubtotal(itemsTier),
     };
   }).filter((s) => s.lineas.length > 0);
 
-  const gruposResto = agruparPorOrigen(resto);
-  const seccionesResto: SeccionBoleta[] = gruposResto.map((grupo) => ({
-    key: grupo.origen,
-    label: grupo.label,
-    lineas: grupo.items.map((it) => ({ id: it.id, texto: textoLinea(it) })),
-    unidades: grupo.items.reduce((acc, it) => acc + it.cantidad, 0),
-    subtotal: grupo.subtotal,
-  }));
-
-  const secciones = [...seccionesTorta, ...seccionesResto];
-
-  const resumen: ResumenLinea[] = [];
-  for (const seccion of seccionesTorta) {
-    resumen.push({ label: seccion.label, cantidad: seccion.unidades, destacada: false });
-  }
-  if (seccionesTorta.length > 0) {
-    const totalTortas = seccionesTorta.reduce((acc, s) => acc + s.unidades, 0);
-    resumen.push({ label: "TOTAL TORTAS", cantidad: totalTortas, destacada: true });
-  }
-
-  const categoriaOrden: string[] = [];
-  const categoriaCantidad = new Map<string, number>();
-  for (const it of resto) {
-    const clave = `${it.origen}::${it.categoria}`;
-    if (!categoriaCantidad.has(clave)) {
-      categoriaOrden.push(clave);
-      categoriaCantidad.set(clave, 0);
-    }
-    categoriaCantidad.set(clave, categoriaCantidad.get(clave)! + it.cantidad);
-  }
-  for (const clave of categoriaOrden) {
-    const categoria = clave.split("::")[1];
-    resumen.push({ label: categoria, cantidad: categoriaCantidad.get(clave)!, destacada: false });
-  }
+  const lineasResto: LineaBoleta[] = resto.map((it) => ({ id: it.id, texto: textoLinea(it) }));
 
   const totalUnidades = items.reduce((acc, it) => acc + it.cantidad, 0);
-  resumen.push({ label: "TOTAL UNIDADES", cantidad: totalUnidades, destacada: true });
 
-  return { secciones, resumen };
+  return { seccionesTorta, lineasResto, totalUnidades };
 }

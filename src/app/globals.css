@@ -181,13 +181,13 @@ input[type="number"] {
 
   .ticket {
     width: 80mm;
-    padding: 2mm 3mm 6mm;
+    padding: 2mm 3mm 4mm;
     color: #000;
     background: #fff;
     font-family: Arial, "Segoe UI", "Liberation Sans", sans-serif;
     font-weight: 700;
     font-size: 13px;
-    line-height: 1.35;
+    line-height: 1.2;
   }
   .ticket * {
     color: #000 !important;
@@ -210,7 +210,7 @@ input[type="number"] {
     margin-top: 2px;
   }
   .ticket-meta {
-    margin-top: 4px;
+    margin-top: 3px;
     font-size: 12px;
   }
   .ticket-anulado {
@@ -219,13 +219,17 @@ input[type="number"] {
     font-size: 15px;
   }
   .ticket-grupo {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 2mm;
     text-transform: uppercase;
     font-size: 12px;
-    margin-top: 2px;
+    margin-top: 3px;
   }
   .ticket-sep {
     border-top: 1px dashed #000;
-    margin: 5px 0;
+    margin: 3px 0;
   }
   .ticket-row {
     display: grid;
@@ -243,46 +247,19 @@ input[type="number"] {
   }
   .ticket-linea {
     font-size: 13px;
-    padding: 1px 0;
   }
-  .ticket-total-grupo {
-    display: flex;
-    justify-content: space-between;
-    gap: 2mm;
-    font-size: 14px;
-    margin-top: 2px;
-    padding-top: 2px;
-    border-top: 1px solid #000;
-  }
-  .ticket-resumen-header {
-    text-align: center;
-    text-transform: uppercase;
-    font-size: 14px;
-    letter-spacing: 1px;
-    margin-bottom: 2px;
-  }
-  .ticket-resumen-linea {
-    display: flex;
-    justify-content: space-between;
-    gap: 2mm;
-    font-size: 13px;
-    padding: 1px 0;
-  }
-  .ticket-resumen-destacada {
-    font-size: 16px;
-    margin-top: 2px;
-    padding-top: 2px;
-    border-top: 1px solid #000;
+  .ticket-total-unidades {
+    font-size: 15px;
   }
   .ticket-total-box {
-    margin-top: 6px;
+    margin-top: 4px;
     border: 2px solid #000;
-    padding: 5px;
+    padding: 4px;
     text-align: center;
     font-size: 20px;
   }
   .ticket-notas {
-    margin-top: 6px;
+    margin-top: 4px;
     font-size: 12px;
   }
 }

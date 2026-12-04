@@ -7,7 +7,7 @@ import type { DespachoDetalle } from "@/lib/types";
 // utilidades de Tailwind a proposito, para que siempre salga en negro puro.
 export default function BoletaTicket({ despacho }: { despacho: DespachoDetalle }) {
   const mostrarPrecios = despacho.destino.imprimirPrecios;
-  const { secciones, resumen } = agruparBoleta(despacho.items);
+  const { seccionesTorta, lineasResto, totalUnidades } = agruparBoleta(despacho.items);
 
   return (
     <div className="ticket hidden print:block">
@@ -25,36 +25,32 @@ export default function BoletaTicket({ despacho }: { despacho: DespachoDetalle }
 
       <div className="ticket-sep" />
 
-      {secciones.map((seccion) => (
+      {seccionesTorta.map((seccion) => (
         <div key={seccion.key}>
-          <p className="ticket-grupo">{seccion.label}</p>
+          <div className="ticket-grupo">
+            <span>{seccion.label}</span>
+            <span>
+              {seccion.unidades} T. {seccion.abrev}
+              {mostrarPrecios && ` ${seccion.subtotal !== null ? formatBs(seccion.subtotal) : "—"}`}
+            </span>
+          </div>
           {seccion.lineas.map((linea) => (
             <p key={linea.id} className="ticket-linea">
               {linea.texto}
             </p>
           ))}
-          <div className="ticket-total-grupo">
-            <span>Total {seccion.label.toLowerCase()}: {seccion.unidades}</span>
-            {mostrarPrecios && (
-              <span>{seccion.subtotal !== null ? formatBs(seccion.subtotal) : "—"}</span>
-            )}
-          </div>
         </div>
+      ))}
+
+      {lineasResto.map((linea) => (
+        <p key={linea.id} className="ticket-linea">
+          {linea.texto}
+        </p>
       ))}
 
       <div className="ticket-sep" />
 
-      <p className="ticket-resumen-header">Resumen</p>
-      {resumen.map((linea) => (
-        <div
-          key={linea.label}
-          className={linea.destacada ? "ticket-resumen-destacada ticket-resumen-linea" : "ticket-resumen-linea"}
-        >
-          <span>{linea.label}:</span>
-          <span>{linea.cantidad}</span>
-        </div>
-      ))}
-
+      <p className="ticket-total-unidades">TOTAL UNIDADES: {totalUnidades}</p>
       {mostrarPrecios && despacho.total !== null && (
         <div className="ticket-total-box">TOTAL {formatBs(despacho.total)}</div>
       )}
