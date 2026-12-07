@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { aCentavos, calcularSubtotalCentavos, centavosADecimal } from "@/lib/dinero";
 import { pinCoincide, pinTieneFormatoValido } from "@/lib/personaPin";
 import { estaAutenticadoAdmin } from "@/lib/pin";
+import { formatearCodigoDespacho, periodoDespacho } from "@/lib/numeracionDespacho";
 
 interface ItemEntrada {
   productoId: string;
@@ -217,23 +218,41 @@ export async function POST(req: Request) {
   });
 
   const ahora = fechaHoraBackdate ?? new Date();
-  const despacho = await prisma.despacho.create({
-    data: {
-      destinoId,
-      despachadorId,
-      despachadoEn: ahora,
-      choferId,
-      choferConfirmadoEn: ahora,
-      notas: notas?.trim() || null,
-      total: destino.grupo === "INTERNO" ? null : hayPrecio ? centavosADecimal(totalCentavos) : 0,
-      correccionDeId: correccionDeIdValido,
-      ...(fechaHoraBackdate ? { fechaHora: fechaHoraBackdate, cargadoDespues: true } : {}),
-      items: { create: datosItems },
-    },
-  });
+
+  // El codigo se genera por destino+periodo (ver DestinoContador), dentro de
+  // la misma transaccion que crea el despacho: el upsert con increment deja
+  // la fila del contador bloqueada hasta el commit, asi dos despachos del
+  // mismo destino nunca pueden salir con el mismo numero aunque se guarden
+  // al mismo tiempo. "Cargado despues" usa el periodo de la fecha elegida,
+  // no el de hoy.
+  const periodo = periodoDespacho(ahora, config.reiniciarNumeracionMensual);
+  const despacho = await prisma.$transaction(async (tx) => {
+    const contador = await tx.destinoContador.upsert({
+      where: { destinoId_periodo: { destinoId, periodo } },
+      update: { ultimo: { increment: 1 } },
+      create: { destinoId, periodo, ultimo: 1 },
+    });
+    const codigo = formatearCodigoDespacho(destino.prefijo, periodo, contador.ultimo);
+
+    return tx.despacho.create({
+      data: {
+        destinoId,
+        despachadorId,
+        despachadoEn: ahora,
+        choferId,
+        choferConfirmadoEn: ahora,
+        notas: notas?.trim() || null,
+        total: destino.grupo === "INTERNO" ? null : hayPrecio ? centavosADecimal(totalCentavos) : 0,
+        correccionDeId: correccionDeIdValido,
+        codigo,
+        ...(fechaHoraBackdate ? { fechaHora: fechaHoraBackdate, cargadoDespues: true } : {}),
+        items: { create: datosItems },
+      },
+    });
+  }, { timeout: 15000 });
 
   // Nunca se devuelve el PIN (ni su hash): solo el id para navegar a la nota.
-  return NextResponse.json({ id: despacho.id, numero: despacho.numero }, { status: 201 });
+  return NextResponse.json({ id: despacho.id, numero: despacho.numero, codigo: despacho.codigo }, { status: 201 });
 }
 
 export async function GET(req: Request) {
@@ -276,6 +295,7 @@ export async function GET(req: Request) {
   const despachosPlanos = despachos.map((desp) => ({
     id: desp.id,
     numero: desp.numero,
+    codigo: desp.codigo,
     destinoId: desp.destinoId,
     destinoNombre: desp.destino.nombre,
     fechaHora: desp.fechaHora,

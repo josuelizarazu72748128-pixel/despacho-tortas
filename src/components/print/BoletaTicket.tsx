@@ -1,6 +1,32 @@
-import { formatBs, formatDateTime } from "@/lib/format";
-import { agruparBoleta } from "@/lib/agruparBoleta";
+import { formatBs, formatNumero, formatDateTime } from "@/lib/format";
+import { agruparBoleta, type LineaBoleta } from "@/lib/agruparBoleta";
+import { etiquetaDespacho } from "@/lib/numeracionDespacho";
 import type { DespachoDetalle } from "@/lib/types";
+
+// Cada producto ocupa dos renglones (nombre arriba, "cantidad x precio" con
+// puntos de relleno y el subtotal abajo) cuando el destino muestra precios;
+// si no, un solo renglon "cantidad x nombre", sin precio ni subtotal.
+function LineaProducto({ linea, mostrarPrecios }: { linea: LineaBoleta; mostrarPrecios: boolean }) {
+  if (!mostrarPrecios) {
+    return (
+      <p className="ticket-linea">
+        {linea.cantidad} x {linea.nombre}
+      </p>
+    );
+  }
+  return (
+    <div className="ticket-item">
+      <p className="ticket-item-nombre">{linea.nombre}</p>
+      <div className="ticket-item-detalle">
+        <span>
+          {linea.cantidad} x {formatNumero(linea.precioUnitario)}
+        </span>
+        <span className="ticket-dots" />
+        <span>{formatNumero(linea.subtotal)}</span>
+      </div>
+    </div>
+  );
+}
 
 // Version para impresora termica de 80mm de la boleta: solo visible dentro
 // de @media print (ver globals.css, clase .ticket). No usa colores ni
@@ -8,13 +34,14 @@ import type { DespachoDetalle } from "@/lib/types";
 export default function BoletaTicket({ despacho }: { despacho: DespachoDetalle }) {
   const mostrarPrecios = despacho.destino.imprimirPrecios;
   const { seccionesTorta, lineasResto, totalUnidades } = agruparBoleta(despacho.items);
+  const hayResto = lineasResto.length > 0;
 
   return (
     <div className="ticket hidden print:block">
       <p className="ticket-empresa">Gema Pastelería</p>
       <p className="ticket-destino">{despacho.destino.nombre}</p>
       <div className="ticket-meta">
-        <p>Despacho #{despacho.numero}</p>
+        <p>Despacho {etiquetaDespacho(despacho)}</p>
         <p>{formatDateTime(despacho.fechaHora)}</p>
         <p>Chofer: {despacho.chofer}</p>
         <p>Despachador: {despacho.despachador}</p>
@@ -28,28 +55,36 @@ export default function BoletaTicket({ despacho }: { despacho: DespachoDetalle }
 
       <div className="ticket-sep" />
 
-      {seccionesTorta.map((seccion) => (
+      {seccionesTorta.map((seccion, i) => (
         <div key={seccion.key}>
+          {i > 0 && <div className="ticket-sep" />}
           <div className="ticket-grupo">
             <span>{seccion.label}</span>
             <span>
               {seccion.unidades} T. {seccion.abrev}
-              {mostrarPrecios && ` ${seccion.subtotal !== null ? formatBs(seccion.subtotal) : "—"}`}
             </span>
           </div>
           {seccion.lineas.map((linea) => (
-            <p key={linea.id} className="ticket-linea">
-              {linea.texto}
-            </p>
+            <LineaProducto key={linea.id} linea={linea} mostrarPrecios={mostrarPrecios} />
           ))}
+          {mostrarPrecios && (
+            <div className="ticket-subtotal-grupo">
+              <span>Subtotal {seccion.label.toLowerCase()}</span>
+              <span>{formatNumero(seccion.subtotal)}</span>
+            </div>
+          )}
         </div>
       ))}
 
-      {lineasResto.map((linea) => (
-        <p key={linea.id} className="ticket-linea">
-          {linea.texto}
-        </p>
-      ))}
+      {hayResto && (
+        <div>
+          {seccionesTorta.length > 0 && <div className="ticket-sep" />}
+          <p className="ticket-grupo-titulo">Otros</p>
+          {lineasResto.map((linea) => (
+            <LineaProducto key={linea.id} linea={linea} mostrarPrecios={mostrarPrecios} />
+          ))}
+        </div>
+      )}
 
       <div className="ticket-sep" />
 

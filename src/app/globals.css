@@ -248,6 +248,39 @@ input[type="number"] {
   .ticket-linea {
     font-size: 13px;
   }
+  .ticket-grupo-titulo {
+    text-transform: uppercase;
+    font-size: 12px;
+    margin-top: 3px;
+  }
+  .ticket-item {
+    margin-top: 2px;
+  }
+  .ticket-item-nombre {
+    font-size: 13px;
+  }
+  .ticket-item-detalle {
+    display: flex;
+    align-items: baseline;
+    gap: 1mm;
+    font-size: 12px;
+    padding-left: 3mm;
+    white-space: nowrap;
+  }
+  .ticket-item-detalle .ticket-dots {
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
+  .ticket-item-detalle .ticket-dots::after {
+    content: "..........................................................................";
+  }
+  .ticket-subtotal-grupo {
+    display: flex;
+    justify-content: flex-end;
+    gap: 2mm;
+    font-size: 12px;
+    margin-top: 2px;
+  }
   .ticket-total-unidades {
     font-size: 15px;
   }

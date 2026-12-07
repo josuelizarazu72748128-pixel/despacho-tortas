@@ -49,6 +49,7 @@ async function crearDiva() {
   await prisma.destino.create({
     data: {
       nombre: "Diva",
+      prefijo: "DIV",
       grupo: "EXTERNO",
       listaPrecioId: omni.listaPrecioId,
       imprimirPrecios: false,
@@ -70,6 +71,7 @@ async function crearLidia() {
   await prisma.destino.create({
     data: {
       nombre: "Lidia",
+      prefijo: "LID",
       grupo: "EXTERNO",
       listaPrecioId: edith.listaPrecioId,
       origenesOcultos: ["REPOSTERIA", "HELADERIA"], // solo queda visible la pestaña Edificio

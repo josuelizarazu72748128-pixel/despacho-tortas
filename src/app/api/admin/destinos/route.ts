@@ -1,8 +1,19 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { rechazarSiNoAdmin } from "@/lib/admin-guard";
+import { variantesPrefijo } from "@/lib/numeracionDespacho";
 
 const GRUPOS_VALIDOS = ["EXTERNO", "INTERNO"];
+
+// Primer prefijo de 3 (o mas) letras/numeros que todavia no use otro destino.
+async function prefijoLibre(nombre: string): Promise<string> {
+  for (const candidato of variantesPrefijo(nombre)) {
+    const existe = await prisma.destino.findUnique({ where: { prefijo: candidato } });
+    if (!existe) return candidato;
+  }
+  // Practicamente imposible (100 variantes agotadas): respaldo con sufijo unico.
+  return `D${Date.now().toString(36).slice(-2).toUpperCase()}`;
+}
 
 export async function GET() {
   const noAutorizado = await rechazarSiNoAdmin();
@@ -33,10 +44,14 @@ export async function POST(req: Request) {
     );
   }
 
+  const nombre = String(body.nombre).trim();
+  const prefijo = await prefijoLibre(nombre);
+
   try {
     const destino = await prisma.destino.create({
       data: {
-        nombre: String(body.nombre).trim(),
+        nombre,
+        prefijo,
         grupo: body.grupo,
         listaPrecioId: body.grupo === "INTERNO" ? null : String(body.listaPrecioId),
       },

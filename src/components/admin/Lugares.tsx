@@ -22,6 +22,7 @@ interface ListaPrecio {
 interface DestinoAdmin {
   id: string;
   nombre: string;
+  prefijo: string;
   grupo: GrupoDestino;
   activo: boolean;
   imprimirPrecios: boolean;
@@ -44,6 +45,8 @@ export default function Lugares() {
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editNombre, setEditNombre] = useState("");
+  const [editPrefijo, setEditPrefijo] = useState("");
+  const [errorEdit, setErrorEdit] = useState<string | null>(null);
 
   const [nuevaListaNombre, setNuevaListaNombre] = useState("");
   const [creandoLista, setCreandoLista] = useState(false);
@@ -140,15 +143,23 @@ export default function Lugares() {
   function startEdit(d: DestinoAdmin) {
     setEditingId(d.id);
     setEditNombre(d.nombre);
+    setEditPrefijo(d.prefijo);
+    setErrorEdit(null);
   }
 
   async function saveEdit() {
     if (!editingId) return;
-    await fetch(`/api/admin/destinos/${editingId}`, {
+    setErrorEdit(null);
+    const res = await fetch(`/api/admin/destinos/${editingId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nombre: editNombre.trim() }),
+      body: JSON.stringify({ nombre: editNombre.trim(), prefijo: editPrefijo.trim() }),
     });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setErrorEdit(data.error || "No se pudo guardar");
+      return;
+    }
     setEditingId(null);
     cargar();
   }
@@ -360,30 +371,42 @@ export default function Lugares() {
             {lista.map((d) => (
               <div key={d.id} className="rounded-2xl border border-border-soft bg-white p-4">
                 {editingId === d.id ? (
-                  <div className="flex flex-col gap-2 sm:flex-row">
-                    <input
-                      type="text"
-                      value={editNombre}
-                      onChange={(e) => setEditNombre(e.target.value)}
-                      autoFocus
-                      className="h-[52px] flex-1 rounded-2xl border-2 border-border-soft px-3 text-base font-semibold focus:border-orange-700 focus:outline-none"
-                    />
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={saveEdit}
-                        className="flex h-[52px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-orange-700 px-4 font-bold text-white active:scale-95 sm:flex-none"
-                      >
-                        <Check size={16} /> Guardar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingId(null)}
-                        className="flex h-[52px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-peach-soft px-4 font-bold text-brown-strong active:scale-95 sm:flex-none"
-                      >
-                        <X size={16} /> Cancelar
-                      </button>
+                  <div className="flex flex-col gap-2">
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <input
+                        type="text"
+                        value={editNombre}
+                        onChange={(e) => setEditNombre(e.target.value)}
+                        autoFocus
+                        className="h-[52px] flex-1 rounded-2xl border-2 border-border-soft px-3 text-base font-semibold focus:border-orange-700 focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={editPrefijo}
+                        onChange={(e) => setEditPrefijo(e.target.value.toUpperCase())}
+                        maxLength={5}
+                        placeholder="Prefijo"
+                        title="3 letras para el numero de despacho, ej. RIL"
+                        className="h-[52px] w-full rounded-2xl border-2 border-border-soft px-3 text-center text-base font-bold uppercase focus:border-orange-700 focus:outline-none sm:w-28"
+                      />
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={saveEdit}
+                          className="flex h-[52px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-orange-700 px-4 font-bold text-white active:scale-95 sm:flex-none"
+                        >
+                          <Check size={16} /> Guardar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingId(null)}
+                          className="flex h-[52px] flex-1 items-center justify-center gap-1.5 rounded-2xl bg-peach-soft px-4 font-bold text-brown-strong active:scale-95 sm:flex-none"
+                        >
+                          <X size={16} /> Cancelar
+                        </button>
+                      </div>
                     </div>
+                    {errorEdit && <p className="text-sm font-bold text-danger-text">{errorEdit}</p>}
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -392,7 +415,12 @@ export default function Lugares() {
                         <MapPin size={20} />
                       </div>
                       <div className="min-w-0">
-                        <p className="truncate font-bold text-brown-strong">{d.nombre}</p>
+                        <p className="flex items-center gap-2 truncate font-bold text-brown-strong">
+                          {d.nombre}
+                          <span className="rounded-full bg-peach-soft px-2 py-0.5 text-xs font-bold text-orange-700">
+                            {d.prefijo}
+                          </span>
+                        </p>
                         <div className="mt-1 flex flex-wrap gap-2">
                           {ORIGENES.map((o) => (
                             <label

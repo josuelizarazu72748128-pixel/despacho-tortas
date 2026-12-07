@@ -15,6 +15,7 @@ export async function GET() {
     pinDespachadorActivo: config.pinDespachadorActivo,
     pinChoferActivo: config.pinChoferActivo,
     permitirCargaFechaAnterior: config.permitirCargaFechaAnterior,
+    reiniciarNumeracionMensual: config.reiniciarNumeracionMensual,
   });
 }
 
@@ -23,15 +24,26 @@ export async function PATCH(req: Request) {
   if (noAutorizado) return noAutorizado;
 
   const body = await req.json().catch(() => null);
-  const data: { pinDespachadorActivo?: boolean; pinChoferActivo?: boolean; permitirCargaFechaAnterior?: boolean } = {};
+  const data: {
+    pinDespachadorActivo?: boolean;
+    pinChoferActivo?: boolean;
+    permitirCargaFechaAnterior?: boolean;
+    reiniciarNumeracionMensual?: boolean;
+  } = {};
   if (typeof body?.pinDespachadorActivo === "boolean") data.pinDespachadorActivo = body.pinDespachadorActivo;
   if (typeof body?.pinChoferActivo === "boolean") data.pinChoferActivo = body.pinChoferActivo;
   if (typeof body?.permitirCargaFechaAnterior === "boolean") {
     data.permitirCargaFechaAnterior = body.permitirCargaFechaAnterior;
   }
+  if (typeof body?.reiniciarNumeracionMensual === "boolean") {
+    data.reiniciarNumeracionMensual = body.reiniciarNumeracionMensual;
+  }
   if (Object.keys(data).length === 0) {
     return NextResponse.json(
-      { error: "Falta pinDespachadorActivo, pinChoferActivo o permitirCargaFechaAnterior (boolean)" },
+      {
+        error:
+          "Falta pinDespachadorActivo, pinChoferActivo, permitirCargaFechaAnterior o reiniciarNumeracionMensual (boolean)",
+      },
       { status: 400 }
     );
   }
@@ -46,5 +58,6 @@ export async function PATCH(req: Request) {
     pinDespachadorActivo: config.pinDespachadorActivo,
     pinChoferActivo: config.pinChoferActivo,
     permitirCargaFechaAnterior: config.permitirCargaFechaAnterior,
+    reiniciarNumeracionMensual: config.reiniciarNumeracionMensual,
   });
 }

@@ -107,9 +107,16 @@ export async function GET(req: Request) {
   const unidadesTotal = todasLasFilas.reduce((acc, f) => acc + f.cantidad, 0);
   const totalDespachadoCentavos = despachos.reduce((acc, d) => acc + aCentavos(d.total), 0);
 
-  const detalleDiario = despachos.map((d) => ({
+  // Ordenados por su numero de despacho (no por fecha/hora de registro), para
+  // ver de un vistazo si falta alguno: primero los de antes de esta
+  // numeracion (por fechaHora, ya vienen asi de la consulta), despues los
+  // que ya tienen "codigo" (PREFIJO-AAMM-000), ordenados por ese texto.
+  const legado = despachos.filter((d) => !d.codigo);
+  const numerados = despachos.filter((d) => d.codigo).sort((a, b) => a.codigo!.localeCompare(b.codigo!));
+  const detalleDiario = [...legado, ...numerados].map((d) => ({
     id: d.id,
     numero: d.numero,
+    codigo: d.codigo,
     fechaHora: d.fechaHora,
     cargadoDespues: d.cargadoDespues,
     unidades: d.items.reduce((acc, it) => acc + it.cantidad, 0),

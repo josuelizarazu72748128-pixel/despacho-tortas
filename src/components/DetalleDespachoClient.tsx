@@ -7,6 +7,7 @@ import { Printer, MessageCircle, ArrowLeft, Wallet } from "lucide-react";
 import { formatBs, formatDateTime } from "@/lib/format";
 import { buildWhatsAppShareUrl } from "@/lib/dispatchText";
 import { agruparBoleta } from "@/lib/agruparBoleta";
+import { etiquetaDespacho } from "@/lib/numeracionDespacho";
 import BoletaTicket from "@/components/print/BoletaTicket";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import type { DespachoDetalle, FormaPago } from "@/lib/types";
@@ -100,7 +101,7 @@ export default function DetalleDespachoClient({ id }: { id: string }) {
           </div>
           <div>
             <p className="font-heading text-lg font-bold text-brown-strong">Gema Pastelería</p>
-            <p className="text-xs font-bold text-brown-soft">Nota de despacho #{despacho.numero}</p>
+            <p className="text-xs font-bold text-brown-soft">Nota de despacho {etiquetaDespacho(despacho)}</p>
           </div>
         </div>
 
@@ -166,7 +167,7 @@ export default function DetalleDespachoClient({ id }: { id: string }) {
               <div>
                 {seccion.lineas.map((linea) => (
                   <p key={linea.id} className="text-sm font-bold text-brown">
-                    {linea.texto}
+                    {linea.cantidad} x {linea.nombre}
                   </p>
                 ))}
               </div>
@@ -174,7 +175,7 @@ export default function DetalleDespachoClient({ id }: { id: string }) {
           ))}
           {lineasResto.map((linea) => (
             <p key={linea.id} className="text-sm font-bold text-brown">
-              {linea.texto}
+              {linea.cantidad} x {linea.nombre}
             </p>
           ))}
         </div>

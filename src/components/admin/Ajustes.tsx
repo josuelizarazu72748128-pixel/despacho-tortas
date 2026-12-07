@@ -9,6 +9,7 @@ interface Configuracion {
   pinDespachadorActivo: boolean;
   pinChoferActivo: boolean;
   permitirCargaFechaAnterior: boolean;
+  reiniciarNumeracionMensual: boolean;
 }
 
 export default function Ajustes() {
@@ -26,7 +27,10 @@ export default function Ajustes() {
     cargar();
   }, []);
 
-  async function guardar(cambios: Partial<Configuracion>, cual: "despachador" | "chofer" | "cargaAnterior") {
+  async function guardar(
+    cambios: Partial<Configuracion>,
+    cual: "despachador" | "chofer" | "cargaAnterior" | "numeracion"
+  ) {
     if (!config || estaGuardando(cual)) return;
     const anterior = config;
     marcarGuardando(cual, true);
@@ -69,6 +73,22 @@ export default function Ajustes() {
         label="Pedir PIN al chofer"
         description="Si está encendido, después del PIN del despachador también pide el PIN del chofer para confirmar que recibió la carga. Por defecto va apagado."
       />
+
+      <div className="border-t border-dashed border-border-soft pt-4">
+        <Toggle
+          checked={config.reiniciarNumeracionMensual}
+          onChange={() =>
+            guardar({ reiniciarNumeracionMensual: !config.reiniciarNumeracionMensual }, "numeracion")
+          }
+          disabled={estaGuardando("numeracion")}
+          label="Reiniciar numeración cada mes"
+          description={
+            config.reiniciarNumeracionMensual
+              ? "Cada destino numera sus despachos así: PREFIJO-AAMM-000 (ej. RIL-2612-001), y vuelve a 001 el primer día de cada mes."
+              : "Apagado: la numeración es anual, PREFIJO-AA-000 (ej. RIL-26-001), y se reinicia solo el 1 de enero."
+          }
+        />
+      </div>
 
       <div className="border-t border-dashed border-border-soft pt-4">
         <p className="mb-3 text-sm font-semibold text-brown-soft">

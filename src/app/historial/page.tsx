@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ChevronDown, ChevronUp, FileText, Pencil } from "lucide-react";
 import { formatBs, formatDateTime } from "@/lib/format";
+import { etiquetaDespacho } from "@/lib/numeracionDespacho";
 import type { Destino, HistorialResponse, OrigenProducto, Persona } from "@/lib/types";
 import { ORIGENES, ORIGEN_LABEL } from "@/lib/types";
 
@@ -219,7 +220,7 @@ export default function HistorialPage() {
                   <p
                     className={`truncate font-heading font-bold text-brown-strong ${anulado ? "line-through opacity-60" : ""}`}
                   >
-                    #{h.numero} · {h.destinoNombre}
+                    {etiquetaDespacho(h)} · {h.destinoNombre}
                     {anulado && <span className="ml-2 text-xs font-bold text-danger-text no-underline">ANULADO</span>}
                     {h.cargadoDespues && (
                       <span className="ml-2 text-xs font-bold text-orange-700 no-underline">CARGADO DESPUÉS</span>

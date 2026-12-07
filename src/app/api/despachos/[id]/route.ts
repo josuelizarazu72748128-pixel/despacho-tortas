@@ -34,6 +34,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   return NextResponse.json({
     id: despacho.id,
     numero: despacho.numero,
+    codigo: despacho.codigo,
     fechaHora: despacho.fechaHora,
     despachador: despacho.despachador.nombre,
     despachadorId: despacho.despachadorId,

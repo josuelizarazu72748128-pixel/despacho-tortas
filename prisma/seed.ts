@@ -2,6 +2,28 @@ import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
+// 3 letras para Destino.prefijo (ver src/lib/numeracionDespacho.ts): aqui
+// duplicado y simplificado porque este script corre fuera de Next.js.
+// Si dos nombres dan la misma base (ej. dos que empiezan "Sacaba - ..."),
+// se le agrega un digito para que no choquen con la restriccion unica.
+const prefijosUsados = new Set<string>();
+function prefijoDe(nombre: string): string {
+  const limpio = nombre
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
+  const base = limpio.slice(0, 3).padEnd(3, "X");
+  let candidato = base;
+  let n = 2;
+  while (prefijosUsados.has(candidato)) {
+    candidato = `${base.slice(0, 2)}${n}`;
+    n += 1;
+  }
+  prefijosUsados.add(candidato);
+  return candidato;
+}
+
 // ---------------------------------------------------------------------------
 // Tamanos de molde compartidos por todas las variantes de "Tortas"
 // ---------------------------------------------------------------------------
@@ -315,23 +337,27 @@ async function main() {
   const destinosInternos = ["La Cancha", "Edificio"];
 
   for (const nombre of destinosColomi) {
-    await prisma.destino.create({ data: { nombre, grupo: "EXTERNO", listaPrecioId: listaColomi.id } });
+    await prisma.destino.create({
+      data: { nombre, prefijo: prefijoDe(nombre), grupo: "EXTERNO", listaPrecioId: listaColomi.id },
+    });
   }
   for (const nombre of destinosSacaba) {
-    await prisma.destino.create({ data: { nombre, grupo: "EXTERNO", listaPrecioId: listaSacaba.id } });
+    await prisma.destino.create({
+      data: { nombre, prefijo: prefijoDe(nombre), grupo: "EXTERNO", listaPrecioId: listaSacaba.id },
+    });
   }
   const destinosQuintanillaCreados = new Map<string, string>();
   for (const nombre of destinosQuintanilla) {
     const d = await prisma.destino.create({
-      data: { nombre, grupo: "EXTERNO", listaPrecioId: listaQuintanilla.id },
+      data: { nombre, prefijo: prefijoDe(nombre), grupo: "EXTERNO", listaPrecioId: listaQuintanilla.id },
     });
     destinosQuintanillaCreados.set(nombre, d.id);
   }
   await prisma.destino.create({
-    data: { nombre: "Caseta 15", grupo: "EXTERNO", listaPrecioId: listaCaseta15.id },
+    data: { nombre: "Caseta 15", prefijo: prefijoDe("Caseta 15"), grupo: "EXTERNO", listaPrecioId: listaCaseta15.id },
   });
   for (const nombre of destinosInternos) {
-    await prisma.destino.create({ data: { nombre, grupo: "INTERNO" } });
+    await prisma.destino.create({ data: { nombre, prefijo: prefijoDe(nombre), grupo: "INTERNO" } });
   }
 
   console.log('Ocultando "Semi especial con crema PIL" para Pucara y Villa Pagador...');

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { FileBarChart, FileDown } from "lucide-react";
 import { formatBs, formatDate, formatDateTime } from "@/lib/format";
+import { etiquetaDespacho } from "@/lib/numeracionDespacho";
 import EstadoCuentaPdf, { type EstadoCuentaReporte } from "@/components/print/EstadoCuentaPdf";
 
 interface DestinoOpcion {
@@ -264,7 +265,7 @@ export default function ReporteCuenta() {
                     <div key={d.id} className="rounded-xl border border-border-soft p-3 text-sm">
                       <div className="flex items-center justify-between gap-3">
                         <span className="font-bold text-brown-strong">
-                          #{d.numero} · {formatDateTime(d.fechaHora)}
+                          {etiquetaDespacho(d)} · {formatDateTime(d.fechaHora)}
                           {d.cargadoDespues && <span className="ml-1 text-xs text-danger-text">(cargado después)</span>}
                         </span>
                         <span className="font-bold text-terracotta">

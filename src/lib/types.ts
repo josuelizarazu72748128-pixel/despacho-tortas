@@ -95,6 +95,9 @@ export interface PagoDespacho {
 export interface DespachoDetalle {
   id: string;
   numero: number;
+  // Codigo nuevo por destino/mes (ej. "RIL-2612-001"); null en despachos
+  // creados antes de este cambio, que siguen mostrando "numero".
+  codigo: string | null;
   fechaHora: string;
   despachador: string;
   despachadorId: string;
@@ -122,6 +125,7 @@ export interface DespachoDetalle {
 export interface HistorialDespacho {
   id: string;
   numero: number;
+  codigo: string | null;
   destinoId: string;
   destinoNombre: string;
   fechaHora: string;

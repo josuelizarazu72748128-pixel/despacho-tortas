@@ -1,4 +1,5 @@
 import { formatBs, formatDate, formatDateTime } from "@/lib/format";
+import { etiquetaDespacho } from "@/lib/numeracionDespacho";
 
 export interface ProductoCuenta {
   productoId: string;
@@ -20,6 +21,7 @@ export interface TierCuenta {
 export interface DespachoCuenta {
   id: string;
   numero: number;
+  codigo: string | null;
   fechaHora: string;
   cargadoDespues: boolean;
   unidades: number;
@@ -133,7 +135,7 @@ export default function EstadoCuentaPdf({ reporte }: { reporte: EstadoCuentaRepo
           {reporte.detalleDiario.map((d) => (
             <div key={d.id} className="pdf-despacho">
               <div>
-                <strong>#{d.numero}</strong> · {formatDateTime(d.fechaHora)}
+                <strong>{etiquetaDespacho(d)}</strong> · {formatDateTime(d.fechaHora)}
                 {d.cargadoDespues && " · (cargado después)"}
                 <div className="detalle">
                   {d.items.map((it) => `${it.cantidad} x ${it.nombre}`).join(", ")}

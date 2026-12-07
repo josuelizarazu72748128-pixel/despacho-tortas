@@ -16,6 +16,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   const data: {
     nombre?: string;
+    prefijo?: string;
     grupo?: "EXTERNO" | "INTERNO";
     listaPrecioId?: string | null;
     activo?: boolean;
@@ -24,6 +25,16 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   } = {};
 
   if (typeof body.nombre === "string" && body.nombre.trim().length > 0) data.nombre = body.nombre.trim();
+  if (typeof body.prefijo === "string") {
+    const prefijo = body.prefijo.trim().toUpperCase();
+    if (!/^[A-Z0-9]{2,5}$/.test(prefijo)) {
+      return NextResponse.json(
+        { error: "El prefijo debe tener entre 2 y 5 letras o números (sin espacios)" },
+        { status: 400 }
+      );
+    }
+    data.prefijo = prefijo;
+  }
   if (typeof body.grupo === "string" && GRUPOS_VALIDOS.includes(body.grupo)) {
     data.grupo = body.grupo;
     if (body.grupo === "INTERNO") data.listaPrecioId = null;
@@ -40,7 +51,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const destino = await prisma.destino.update({ where: { id }, data });
     return NextResponse.json(destino);
   } catch {
-    return NextResponse.json({ error: "Ya existe un destino con ese nombre" }, { status: 409 });
+    const mensaje =
+      data.prefijo !== undefined
+        ? "Ya hay otro destino con ese prefijo. Elige otras 3 letras."
+        : "Ya existe un destino con ese nombre";
+    return NextResponse.json({ error: mensaje }, { status: 409 });
   }
 }
 

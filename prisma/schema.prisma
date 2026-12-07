@@ -34,6 +34,10 @@ model Configuracion {
   // anterior desde el panel. Al apagarlo, esa pantalla deja de funcionar
   // (incluso para el administrador): ver POST /api/despachos.
   permitirCargaFechaAnterior Boolean @default(true)
+  // Numeracion de despachos (ver Despacho.codigo): encendido = cada destino
+  // reinicia su numero en 001 cada mes (PREFIJO-AAMM-000). Apagado = la
+  // numeracion es anual, se reinicia solo el 1 de enero (PREFIJO-AA-000).
+  reiniciarNumeracionMensual Boolean @default(true)
 
   @@map("configuracion")
 }
@@ -52,6 +56,11 @@ model ListaPrecio {
 model Destino {
   id               String                  @id @default(cuid())
   nombre           String                  @unique
+  // 3 letras para el numero de despacho de este destino (ver Despacho.codigo),
+  // ej. "RIL" para Rilma. Editable desde el panel. Se genera uno por defecto
+  // al crear el destino; si colisiona con otro ya existente, se le agregan
+  // digitos hasta encontrar uno libre.
+  prefijo          String                  @unique
   grupo            GrupoDestino
   listaPrecioId    String? // null solo para INTERNO
   listaPrecio      ListaPrecio?            @relation(fields: [listaPrecioId], references: [id])
@@ -69,9 +78,26 @@ model Destino {
   // Solo tiene sentido para destinos EXTERNO (los INTERNO no cobran, no
   // llevan saldo).
   pagos            Pago[]
+  contadores       DestinoContador[]
 
   @@index([listaPrecioId])
   @@map("destinos")
+}
+
+// Contador de despachos por destino y por periodo (ver Despacho.codigo).
+// "periodo" es "AAMM" (numeracion mensual) o "AA" (numeracion anual), segun
+// Configuracion.reiniciarNumeracionMensual en el momento en que se creo el
+// despacho. Una fila por cada combinacion destino+periodo que ya tuvo algun
+// despacho; "ultimo" es el numero (sin padding) del ultimo despacho emitido.
+model DestinoContador {
+  id        String  @id @default(cuid())
+  destinoId String
+  destino   Destino @relation(fields: [destinoId], references: [id], onDelete: Cascade)
+  periodo   String
+  ultimo    Int     @default(0)
+
+  @@unique([destinoId, periodo])
+  @@map("destino_contadores")
 }
 
 enum RolPersona {
@@ -171,7 +197,21 @@ model DestinoProductoOculto {
 
 model Despacho {
   id                 String         @id @default(cuid())
+  // Numeracion vieja: un solo contador global, sin reiniciarse nunca. Ya no
+  // se usa para mostrar al usuario (ver "codigo"), pero se deja intacta para
+  // no renumerar los despachos ya guardados.
   numero             Int            @unique @default(autoincrement())
+  // Numero nuevo, por destino y por mes/anio: "PREFIJO-AAMM-000" o
+  // "PREFIJO-AA-000" (ver DestinoContador y Configuracion.reiniciarNumeracionMensual).
+  // Null en los despachos creados antes de este cambio (esos siguen
+  // mostrando "numero"); se asigna una sola vez, al crear el despacho, y
+  // nunca se recalcula.
+  codigo             String?        @unique
+  // Snapshot de "numero" tomado al momento de activar esta numeracion nueva,
+  // para los despachos que ya existian: sirve para ubicar la boleta de papel
+  // si algun dia se decide renumerar todo. Null en los despachos nuevos
+  // (nunca tuvieron otro numero).
+  numeroAntiguo      Int?
   destinoId          String
   destino            Destino        @relation(fields: [destinoId], references: [id])
   fechaHora          DateTime       @default(now())

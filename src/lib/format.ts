@@ -1,10 +1,16 @@
-export function formatBs(value: number | null): string {
+/** Solo el numero con 2 decimales, sin "Bs" (para lineas de boleta tipo recibo). */
+export function formatNumero(value: number | null): string {
   if (value === null) return "—";
   const safe = Number.isFinite(value) ? value : 0;
-  return `Bs ${safe.toLocaleString("es-BO", {
+  return safe.toLocaleString("es-BO", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  })}`;
+  });
+}
+
+export function formatBs(value: number | null): string {
+  if (value === null) return "—";
+  return `Bs ${formatNumero(value)}`;
 }
 
 export function formatDateTime(iso: string | Date): string {
