@@ -6,10 +6,12 @@ import Link from "next/link";
 import { MapPin, ArrowLeftRight, Search, Eraser, UserRound, Truck, Lock, CalendarClock } from "lucide-react";
 import { getCategoryIcon } from "@/lib/categoryIcons";
 import { formatBs } from "@/lib/format";
-import Stepper from "@/components/Stepper";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import Toast, { type ToastData } from "@/components/Toast";
 import DispatchSummaryModal from "@/components/DispatchSummaryModal";
+import ProductCard from "@/components/ProductCard";
+import CantidadModal from "@/components/CantidadModal";
+import { nombreCorto } from "@/lib/nombreCorto";
 import { useTopBarOverride } from "@/components/TopBarOverrideContext";
 import type {
   CatalogoResponse,
@@ -117,6 +119,7 @@ function DespachoPageInner() {
   const [categoria, setCategoria] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [qty, setQty] = useState<Record<string, number>>({});
+  const [productoTeclado, setProductoTeclado] = useState<ProductoCatalogo | null>(null);
   const [showSummary, setShowSummary] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -761,6 +764,7 @@ function DespachoPageInner() {
             esInterno={esInterno}
             qty={qty}
             onQtyChange={setProductQty}
+            onOpenKeypad={setProductoTeclado}
           />
         ))}
       </div>
@@ -833,6 +837,17 @@ function DespachoPageInner() {
         onClose={() => setShowSummary(false)}
       />
 
+      <CantidadModal
+        open={productoTeclado !== null}
+        nombre={productoTeclado ? nombreCorto(productoTeclado) : ""}
+        value={productoTeclado ? (qty[productoTeclado.id] ?? 0) : 0}
+        onConfirm={(valor) => {
+          if (productoTeclado) setProductQty(productoTeclado.id, valor);
+          setProductoTeclado(null);
+        }}
+        onClose={() => setProductoTeclado(null)}
+      />
+
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
@@ -844,6 +859,7 @@ function GenericCategorySection({
   esInterno,
   qty,
   onQtyChange,
+  onOpenKeypad,
   sectionRef,
 }: {
   label: string;
@@ -851,37 +867,23 @@ function GenericCategorySection({
   esInterno: boolean;
   qty: Record<string, number>;
   onQtyChange: (productId: string, value: number) => void;
+  onOpenKeypad: (producto: ProductoCatalogo) => void;
   sectionRef?: (el: HTMLElement | null) => void;
 }) {
   return (
     <section ref={sectionRef}>
       <h2 className="mb-2 px-1 font-heading text-base font-bold text-brown-strong">{label}</h2>
-      <div className="space-y-2">
-        {products.map((p) => {
-          const q = qty[p.id] ?? 0;
-          const active = q > 0;
-          return (
-            <div
-              key={p.id}
-              className={`flex flex-col gap-3 rounded-2xl p-3.5 shadow-card transition-colors duration-150 sm:flex-row sm:items-center sm:justify-between ${
-                active ? "bg-peach-soft" : "bg-white"
-              }`}
-            >
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-bold text-brown-strong">{p.nombre}</p>
-                {!esInterno && (
-                  <p className="text-sm font-bold text-terracotta">
-                    {formatBs(p.precio)} c/u
-                    {p.precio !== null && q > 0 && (
-                      <span> · {formatBs(Math.round(p.precio * q * 100) / 100)}</span>
-                    )}
-                  </p>
-                )}
-              </div>
-              <Stepper value={q} onChange={(val) => onQtyChange(p.id, val)} />
-            </div>
-          );
-        })}
+      <div className="grid grid-cols-2 gap-3 min-[600px]:grid-cols-3 min-[900px]:grid-cols-4 min-[1200px]:grid-cols-5 min-[1600px]:grid-cols-6">
+        {products.map((p) => (
+          <ProductCard
+            key={p.id}
+            producto={p}
+            cantidad={qty[p.id] ?? 0}
+            esInterno={esInterno}
+            onChange={(val) => onQtyChange(p.id, val)}
+            onOpenKeypad={() => onOpenKeypad(p)}
+          />
+        ))}
       </div>
     </section>
   );
