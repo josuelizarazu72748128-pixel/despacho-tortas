@@ -165,6 +165,22 @@ input[type="number"] {
     margin: 0;
   }
 
+  /* Chrome ignora el "auto" de arriba (altura automatica) y cae a la hoja
+     por defecto de la impresora, ancha (ej. Carta): la boleta queda metida
+     en una esquina y con la altura real recortada en una pagina siguiente.
+     "prepararImpresionTicket()" (ver src/lib) mide la boleta e inyecta un
+     <style id="page-size"> con un @page en milimetros concretos (80mm x N)
+     que pisa esta regla antes de cada impresion; esto de aqui solo es un
+     respaldo por si ese script no llegara a correr. El ancho de 80mm se fija
+     igual en html/body para que la hoja nunca salga ancha.
+  */
+  html,
+  body {
+    width: 80mm;
+    margin: 0;
+    padding: 0;
+  }
+
   body * {
     visibility: hidden;
   }
@@ -172,16 +188,23 @@ input[type="number"] {
   #zona-impresion * {
     visibility: visible;
   }
+  /* Solo top+left (nunca bottom/height): el alto queda libre segun el
+     contenido, para que @page size:80mm auto pueda crecer la tira tanto
+     como haga falta. Fijar tambien "bottom" (como "inset:0") le pone un
+     alto maximo igual al viewport de pantalla y el resto se corta a una
+     "pagina" siguiente -> la boleta sale partida con el total en un
+     papelito aparte. */
   #zona-impresion {
     position: absolute;
-    inset: 0;
+    top: 0;
+    left: 0;
     width: 80mm;
     margin: 0;
   }
 
   .ticket {
     width: 80mm;
-    padding: 2mm 3mm 4mm;
+    padding: 0.5mm 3mm 4mm;
     color: #000;
     background: #fff;
     font-family: Arial, "Segoe UI", "Liberation Sans", sans-serif;
@@ -203,15 +226,13 @@ input[type="number"] {
     font-size: 15px;
     text-align: center;
   }
-  .ticket-destino {
-    font-size: 20px;
-    text-align: center;
-    text-transform: uppercase;
-    margin-top: 2px;
-  }
+  /* Destino, numero de despacho, fecha/hora, chofer y despachador: todo
+     junto aqui, en letra chica, para que el encabezado no pase de un
+     puñado de renglones. */
   .ticket-meta {
-    margin-top: 3px;
-    font-size: 12px;
+    margin-top: 2px;
+    font-size: 11px;
+    line-height: 1.25;
   }
   .ticket-anulado {
     margin-top: 4px;
@@ -247,6 +268,7 @@ input[type="number"] {
   }
   .ticket-linea {
     font-size: 13px;
+    break-inside: avoid;
   }
   .ticket-grupo-titulo {
     text-transform: uppercase;
@@ -255,6 +277,7 @@ input[type="number"] {
   }
   .ticket-item {
     margin-top: 2px;
+    break-inside: avoid;
   }
   .ticket-item-nombre {
     font-size: 13px;
@@ -281,6 +304,13 @@ input[type="number"] {
     font-size: 12px;
     margin-top: 2px;
   }
+  /* Total unidades + total Bs + notas + QR: siempre juntos, nunca
+     separados en una "pagina" distinta de la tira. */
+  .ticket-final {
+    break-inside: avoid;
+    break-before: avoid;
+    break-after: avoid;
+  }
   .ticket-total-unidades {
     font-size: 15px;
   }
@@ -290,6 +320,21 @@ input[type="number"] {
     padding: 4px;
     text-align: center;
     font-size: 20px;
+  }
+  .ticket-qr {
+    margin-top: 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .ticket-qr-img {
+    width: 25mm;
+    height: 25mm;
+  }
+  .ticket-qr-codigo {
+    margin-top: 1px;
+    font-size: 11px;
+    text-align: center;
   }
   .ticket-notas {
     margin-top: 4px;

@@ -1,6 +1,7 @@
 import { formatBs, formatNumero, formatDateTime } from "@/lib/format";
 import { agruparBoleta, type LineaBoleta } from "@/lib/agruparBoleta";
 import { etiquetaDespacho } from "@/lib/numeracionDespacho";
+import BoletaQR from "@/components/print/BoletaQR";
 import type { DespachoDetalle } from "@/lib/types";
 
 // Cada producto ocupa dos renglones (nombre arriba, "cantidad x precio" con
@@ -39,12 +40,14 @@ export default function BoletaTicket({ despacho }: { despacho: DespachoDetalle }
   return (
     <div className="ticket hidden print:block">
       <p className="ticket-empresa">Gema Pastelería</p>
-      <p className="ticket-destino">{despacho.destino.nombre}</p>
       <div className="ticket-meta">
-        <p>Despacho {etiquetaDespacho(despacho)}</p>
+        <p>
+          {despacho.destino.nombre} · Despacho {etiquetaDespacho(despacho)}
+        </p>
         <p>{formatDateTime(despacho.fechaHora)}</p>
-        <p>Chofer: {despacho.chofer}</p>
-        <p>Despachador: {despacho.despachador}</p>
+        <p>
+          Chofer: {despacho.chofer} · Despachador: {despacho.despachador}
+        </p>
       </div>
 
       {despacho.estado === "ANULADO" && <p className="ticket-anulado">** ANULADO **</p>}
@@ -88,12 +91,18 @@ export default function BoletaTicket({ despacho }: { despacho: DespachoDetalle }
 
       <div className="ticket-sep" />
 
-      <p className="ticket-total-unidades">TOTAL UNIDADES: {totalUnidades}</p>
-      {mostrarPrecios && despacho.total !== null && (
-        <div className="ticket-total-box">TOTAL {formatBs(despacho.total)}</div>
-      )}
+      <div className="ticket-final">
+        <p className="ticket-total-unidades">TOTAL UNIDADES: {totalUnidades}</p>
+        {mostrarPrecios && despacho.total !== null && (
+          <div className="ticket-total-box">TOTAL {formatBs(despacho.total)}</div>
+        )}
 
-      {despacho.notas && <p className="ticket-notas">Notas: {despacho.notas}</p>}
+        {despacho.notas && <p className="ticket-notas">Notas: {despacho.notas}</p>}
+
+        {despacho.destino.imprimirQR && (
+          <BoletaQR despachoId={despacho.id} codigo={etiquetaDespacho(despacho)} />
+        )}
+      </div>
     </div>
   );
 }

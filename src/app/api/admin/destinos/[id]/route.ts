@@ -21,6 +21,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     listaPrecioId?: string | null;
     activo?: boolean;
     imprimirPrecios?: boolean;
+    imprimirQR?: boolean;
     origenesOcultos?: OrigenProducto[];
   } = {};
 
@@ -43,6 +44,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (body.listaPrecioId === null) data.listaPrecioId = null;
   if (typeof body.activo === "boolean") data.activo = body.activo;
   if (typeof body.imprimirPrecios === "boolean") data.imprimirPrecios = body.imprimirPrecios;
+  if (typeof body.imprimirQR === "boolean") data.imprimirQR = body.imprimirQR;
   if (Array.isArray(body.origenesOcultos) && body.origenesOcultos.every((o: unknown) => ORIGENES_VALIDOS.includes(o as string))) {
     data.origenesOcultos = body.origenesOcultos;
   }

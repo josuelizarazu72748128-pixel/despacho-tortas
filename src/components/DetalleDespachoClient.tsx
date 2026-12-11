@@ -8,6 +8,7 @@ import { formatBs, formatDateTime } from "@/lib/format";
 import { buildWhatsAppShareUrl } from "@/lib/dispatchText";
 import { agruparBoleta } from "@/lib/agruparBoleta";
 import { etiquetaDespacho } from "@/lib/numeracionDespacho";
+import { prepararImpresionTicket } from "@/lib/prepararImpresionTicket";
 import BoletaTicket from "@/components/print/BoletaTicket";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import type { DespachoDetalle, FormaPago } from "@/lib/types";
@@ -32,6 +33,19 @@ export default function DetalleDespachoClient({ id }: { id: string }) {
       .catch((e) => setError(e.message))
       .finally(() => setCargando(false));
   }, [id]);
+
+  // Respaldo para cuando se imprime con Ctrl+P en vez del boton (el boton ya
+  // llama a prepararImpresionTicket() antes de window.print()).
+  useEffect(() => {
+    window.addEventListener("beforeprint", prepararImpresionTicket);
+    return () => {
+      window.removeEventListener("beforeprint", prepararImpresionTicket);
+      // Sin esto, el @page de esta boleta (80mm) se queda pisando la
+      // siguiente pagina que se imprima en la sesion (ej. el estado de
+      // cuenta en hoja carta).
+      document.getElementById("page-size")?.remove();
+    };
+  }, []);
 
   async function registrarPagoAlMomento(formaPago: FormaPago) {
     setMostrarPagoDialog(false);
@@ -222,7 +236,10 @@ export default function DetalleDespachoClient({ id }: { id: string }) {
       <div className="mx-auto mt-5 flex w-full max-w-md flex-col gap-2 print:hidden">
         <button
           type="button"
-          onClick={() => window.print()}
+          onClick={() => {
+            prepararImpresionTicket();
+            window.print();
+          }}
           className="flex h-[52px] items-center justify-center gap-2 rounded-2xl bg-peach-soft text-base font-bold text-brown-strong active:scale-95"
         >
           <Printer size={18} />

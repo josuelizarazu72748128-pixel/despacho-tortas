@@ -67,6 +67,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       nombre: despacho.destino.nombre,
       grupo: despacho.destino.grupo,
       imprimirPrecios: despacho.destino.imprimirPrecios,
+      imprimirQR: despacho.destino.imprimirQR,
     },
     items: despacho.items.map((it) => ({
       id: it.id,

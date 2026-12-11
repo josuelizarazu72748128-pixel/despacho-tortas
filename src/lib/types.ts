@@ -118,7 +118,7 @@ export interface DespachoDetalle {
   anuladoPor: string | null;
   corrigeANumero: number | null;
   corregidoPorNumero: number | null;
-  destino: { id: string; nombre: string; grupo: GrupoDestino; imprimirPrecios: boolean };
+  destino: { id: string; nombre: string; grupo: GrupoDestino; imprimirPrecios: boolean; imprimirQR: boolean };
   items: DespachoItemDetalle[];
 }
 

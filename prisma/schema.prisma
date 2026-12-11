@@ -69,6 +69,10 @@ model Destino {
   // o solo productos y cantidades (algunas tiendas no deben ver precios).
   // El precio/total siempre se guarda igual en la base, se vea o no.
   imprimirPrecios  Boolean                 @default(false)
+  // Si la boleta de este destino imprime, al final, un QR que abre el
+  // despacho en el sistema (para verificar que es real y encontrarlo rapido
+  // al cobrar). Encendido por defecto.
+  imprimirQR       Boolean                 @default(true)
   creadoEn         DateTime                @default(now())
   // Pestanas de origen que no deben mostrarse para este destino (ej. el
   // destino "Edificio" oculta la pestana EDIFICIO; "Heladeria" oculta HELADERIA).

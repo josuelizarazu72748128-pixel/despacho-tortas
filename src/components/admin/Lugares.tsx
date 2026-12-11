@@ -26,6 +26,7 @@ interface DestinoAdmin {
   grupo: GrupoDestino;
   activo: boolean;
   imprimirPrecios: boolean;
+  imprimirQR: boolean;
   listaPrecioId: string | null;
   listaPrecio: ListaPrecio | null;
   origenesOcultos: OrigenProducto[];
@@ -219,6 +220,26 @@ export default function Lugares() {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ imprimirPrecios: nuevo }),
+        }),
+      onError: (mensaje) => setToast({ message: mensaje }),
+    });
+    marcarGuardando(key, false);
+  }
+
+  async function alternarImprimirQR(d: DestinoAdmin) {
+    const key = `${d.id}:imprimirQR`;
+    if (estaGuardando(key)) return;
+    const nuevo = !d.imprimirQR;
+    marcarGuardando(key, true);
+    await guardarOptimista({
+      aplicar: () => setDestinos((prev) => prev.map((x) => (x.id === d.id ? { ...x, imprimirQR: nuevo } : x))),
+      revertir: () =>
+        setDestinos((prev) => prev.map((x) => (x.id === d.id ? { ...x, imprimirQR: d.imprimirQR } : x))),
+      guardar: () =>
+        fetch(`/api/admin/destinos/${d.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ imprimirQR: nuevo }),
         }),
       onError: (mensaje) => setToast({ message: mensaje }),
     });
@@ -496,13 +517,20 @@ export default function Lugares() {
                 )}
 
                 {editingId !== d.id && (
-                  <div className="mt-3">
+                  <div className="mt-3 space-y-2">
                     <Toggle
                       checked={d.imprimirPrecios}
                       onChange={() => alternarImprimirPrecios(d)}
                       disabled={estaGuardando(`${d.id}:imprimirPrecios`)}
                       label="Imprimir precios en la boleta"
                       description="Encendido: la boleta sale con precio unitario y total. Apagado: solo productos y cantidades. El precio y el total siempre se guardan en el historial y el panel."
+                    />
+                    <Toggle
+                      checked={d.imprimirQR}
+                      onChange={() => alternarImprimirQR(d)}
+                      disabled={estaGuardando(`${d.id}:imprimirQR`)}
+                      label="Imprimir QR en la boleta"
+                      description="Encendido: al final de la boleta sale un QR que abre ese despacho en el sistema, para verificarlo y encontrarlo rápido al cobrar."
                     />
                   </div>
                 )}
