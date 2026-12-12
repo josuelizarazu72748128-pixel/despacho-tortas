@@ -9,9 +9,10 @@ import { formatBs } from "@/lib/format";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import Toast, { type ToastData } from "@/components/Toast";
 import DispatchSummaryModal from "@/components/DispatchSummaryModal";
-import ProductCard from "@/components/ProductCard";
+import ProductCard, { type ColorGrupo } from "@/components/ProductCard";
 import CantidadModal from "@/components/CantidadModal";
-import { nombreCorto } from "@/lib/nombreCorto";
+import { nombreBoton, esCuadrado } from "@/lib/nombreCorto";
+import { VARIANTE_TIER, TIER_ORDEN, type Tier } from "@/lib/agruparBoleta";
 import { useTopBarOverride } from "@/components/TopBarOverrideContext";
 import type {
   CatalogoResponse,
@@ -24,15 +25,29 @@ import type {
 } from "@/lib/types";
 import { ORIGENES, ORIGEN_LABEL } from "@/lib/types";
 
-const VARIANTE_LABELS: Record<string, string> = {
-  NORMAL: "Tortas normales",
-  SEMI: "Semi especiales",
-  ESPECIAL: "Especiales",
-  OREO_MARACUYA: "Oreo y Maracuyá",
-  ROSA_NEGRA: "Rosa Negra",
-  SEMI_PIL: "Semi especial con crema PIL",
+// Titulo y color de cada grupo de "Tortas" en pantalla (ver A3/A4 del
+// rediseño de despacho): mas cortos y con un color propio que en la boleta
+// impresa, que sigue usando TIER_LABEL de agruparBoleta.ts tal cual.
+const TIER_TITULO_PANTALLA: Record<Tier, string> = {
+  NORMALES: "Normales",
+  SEMI_ESPECIALES: "Semi",
+  ESPECIALES: "Especiales",
 };
-const ORDEN_VARIANTES = ["NORMAL", "SEMI", "ESPECIAL", "OREO_MARACUYA", "ROSA_NEGRA", "SEMI_PIL"];
+const TIER_COLOR: Record<Tier, ColorGrupo> = {
+  NORMALES: "normales",
+  SEMI_ESPECIALES: "semi",
+  ESPECIALES: "especiales",
+};
+// Orden de variante dentro de su grupo en pantalla (ej. dentro de "Semi":
+// primero SEMI, despues SEMI_PIL). Independiente del orden de la boleta.
+const VARIANTE_PRIORIDAD_PANTALLA: Record<string, number> = {
+  NORMAL: 1,
+  SEMI: 2,
+  SEMI_PIL: 3,
+  ESPECIAL: 4,
+  OREO_MARACUYA: 5,
+  ROSA_NEGRA: 6,
+};
 
 // Altura aproximada de la barra fija (header + pestañas/categorías) que hay
 // que restar al saltar a una sección, para que su título no quede tapado.
@@ -42,6 +57,7 @@ interface Seccion {
   id: string;
   titulo: string;
   productos: ProductoCatalogo[];
+  color: ColorGrupo;
 }
 
 function sinAcentos(texto: string): string {
@@ -231,6 +247,7 @@ function DespachoPageInner() {
   }, [qty, productosPorId]);
 
   const unitCount = itemsSeleccionados.reduce((acc, it) => acc + it.cantidad, 0);
+  const productCount = itemsSeleccionados.length;
   const total = esInterno ? null : itemsSeleccionados.reduce((acc, it) => acc + (it.subtotal ?? 0), 0);
 
   // Pestañas de origen: solo las que tienen catalogo cargado y no estan
@@ -255,13 +272,40 @@ function DespachoPageInner() {
     }
   }, [origenesVisibles, origenTab]);
 
-  // Tortas se divide en una sección por variante (Normal, Especial, Semi
-  // especial, y las exclusivas de Quintanilla si el destino las tiene) en vez
-  // de un solo bloque combinado, para que cada una sea un destino de salto
-  // independiente en la barra de categorías.
-  const secciones: Seccion[] = useMemo(() => {
+  // Tortas se agrupa en 3 bloques por pantalla (Normales, Semi, Especiales -
+  // ver A3/A4/A6 del rediseño de despacho), cada uno con su propio color y su
+  // propio destino de salto en la barra de categorías. El resto de categorias
+  // (Pays, Brazos, Masas, etc.) sigue suelto, una sección por categoría.
+  const tierSecciones: Seccion[] = useMemo(() => {
     if (!catalogo) return [];
-    const catsDelOrigen = catalogo.categorias.filter((c) => c.origen === origenTab);
+    const catTortas = catalogo.categorias.find((c) => c.origen === origenTab && c.nombre === "Tortas");
+    if (!catTortas || (categoria !== "all" && categoria !== catTortas.id)) return [];
+    const term = sinAcentos(search.trim());
+    const productosFiltrados = catTortas.productos.filter((p) => !term || sinAcentos(p.nombre).includes(term));
+
+    return TIER_ORDEN.map((tier) => {
+      const productos = productosFiltrados
+        .filter((p) => p.variante && VARIANTE_TIER[p.variante] === tier)
+        .sort(
+          (a, b) =>
+            (VARIANTE_PRIORIDAD_PANTALLA[a.variante ?? ""] ?? 99) -
+              (VARIANTE_PRIORIDAD_PANTALLA[b.variante ?? ""] ?? 99) ||
+            (a.tamanioOrden ?? 99) - (b.tamanioOrden ?? 99) ||
+            Number(esCuadrado(b)) - Number(esCuadrado(a)) ||
+            a.nombre.localeCompare(b.nombre)
+        );
+      return {
+        id: `torta-tier-${tier}`,
+        titulo: TIER_TITULO_PANTALLA[tier],
+        productos,
+        color: TIER_COLOR[tier],
+      };
+    }).filter((s) => s.productos.length > 0);
+  }, [catalogo, categoria, search, origenTab]);
+
+  const otrasSecciones: Seccion[] = useMemo(() => {
+    if (!catalogo) return [];
+    const catsDelOrigen = catalogo.categorias.filter((c) => c.origen === origenTab && c.nombre !== "Tortas");
     const cats = categoria === "all" ? catsDelOrigen : catsDelOrigen.filter((c) => c.id === categoria);
     const term = sinAcentos(search.trim());
 
@@ -269,25 +313,15 @@ function DespachoPageInner() {
     for (const cat of cats) {
       const productosFiltrados = cat.productos.filter((p) => !term || sinAcentos(p.nombre).includes(term));
       if (productosFiltrados.length === 0) continue;
-
-      if (cat.nombre === "Tortas") {
-        for (const varianteKey of ORDEN_VARIANTES) {
-          const deEstaVariante = productosFiltrados
-            .filter((p) => p.variante === varianteKey)
-            .sort((a, b) => (a.tamanioOrden ?? 99) - (b.tamanioOrden ?? 99));
-          if (deEstaVariante.length === 0) continue;
-          resultado.push({
-            id: `torta-${varianteKey}`,
-            titulo: VARIANTE_LABELS[varianteKey] ?? varianteKey,
-            productos: deEstaVariante,
-          });
-        }
-      } else {
-        resultado.push({ id: cat.id, titulo: cat.nombre, productos: productosFiltrados });
-      }
+      resultado.push({ id: cat.id, titulo: cat.nombre, productos: productosFiltrados, color: "neutro" });
     }
     return resultado;
   }, [catalogo, categoria, search, origenTab]);
+
+  const secciones: Seccion[] = useMemo(
+    () => [...tierSecciones, ...otrasSecciones],
+    [tierSecciones, otrasSecciones]
+  );
 
   function registrarSectionRef(id: string, el: HTMLElement | null) {
     sectionRefs.current[id] = el;
@@ -755,7 +789,25 @@ function DespachoPageInner() {
           </p>
         )}
 
-        {secciones.map((s) => (
+        {tierSecciones.length > 0 && (
+          <div className="grid grid-cols-1 gap-4 min-[900px]:grid-cols-3 min-[900px]:items-start">
+            {tierSecciones.map((s) => (
+              <TierColumnSection
+                key={s.id}
+                sectionRef={(el) => registrarSectionRef(s.id, el)}
+                label={s.titulo}
+                color={s.color}
+                products={s.productos}
+                esInterno={esInterno}
+                qty={qty}
+                onQtyChange={setProductQty}
+                onOpenKeypad={setProductoTeclado}
+              />
+            ))}
+          </div>
+        )}
+
+        {otrasSecciones.map((s) => (
           <GenericCategorySection
             key={s.id}
             sectionRef={(el) => registrarSectionRef(s.id, el)}
@@ -774,7 +826,7 @@ function DespachoPageInner() {
           <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
             <div className="leading-tight">
               <span className="block text-xs font-extrabold uppercase tracking-wide text-brown-soft">
-                {unitCount} unidades
+                {productCount} producto{productCount === 1 ? "" : "s"} · {unitCount} unidad{unitCount === 1 ? "" : "es"}
               </span>
               {total !== null && (
                 <strong className="font-heading text-xl font-extrabold text-terracotta-dark">
@@ -839,7 +891,7 @@ function DespachoPageInner() {
 
       <CantidadModal
         open={productoTeclado !== null}
-        nombre={productoTeclado ? nombreCorto(productoTeclado) : ""}
+        nombre={productoTeclado ? nombreBoton(productoTeclado) : ""}
         value={productoTeclado ? (qty[productoTeclado.id] ?? 0) : 0}
         onConfirm={(valor) => {
           if (productoTeclado) setProductQty(productoTeclado.id, valor);
@@ -873,13 +925,63 @@ function GenericCategorySection({
   return (
     <section ref={sectionRef}>
       <h2 className="mb-2 px-1 font-heading text-base font-bold text-brown-strong">{label}</h2>
-      <div className="grid grid-cols-2 gap-3 min-[600px]:grid-cols-3 min-[900px]:grid-cols-4 min-[1200px]:grid-cols-5 min-[1600px]:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2 min-[500px]:grid-cols-3 min-[700px]:grid-cols-4 min-[1000px]:grid-cols-5 min-[1400px]:grid-cols-6">
         {products.map((p) => (
           <ProductCard
             key={p.id}
             producto={p}
             cantidad={qty[p.id] ?? 0}
             esInterno={esInterno}
+            onChange={(val) => onQtyChange(p.id, val)}
+            onOpenKeypad={() => onOpenKeypad(p)}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// Columna de un grupo de "Tortas" (Normales/Semi/Especiales): en celular y
+// tablet vertical es un bloque normal a todo el ancho; desde 900px queda
+// lado a lado con las otras dos columnas (ver el grid que la envuelve en
+// DespachoPageInner), con su propio color de fondo para reconocerla sin leer.
+const TIER_WRAPPER_BG: Record<ColorGrupo, string> = {
+  normales: "bg-cream-soft",
+  semi: "bg-peach-light",
+  especiales: "bg-terracotta-soft",
+  neutro: "bg-white",
+};
+
+function TierColumnSection({
+  label,
+  color,
+  products,
+  esInterno,
+  qty,
+  onQtyChange,
+  onOpenKeypad,
+  sectionRef,
+}: {
+  label: string;
+  color: ColorGrupo;
+  products: ProductoCatalogo[];
+  esInterno: boolean;
+  qty: Record<string, number>;
+  onQtyChange: (productId: string, value: number) => void;
+  onOpenKeypad: (producto: ProductoCatalogo) => void;
+  sectionRef?: (el: HTMLElement | null) => void;
+}) {
+  return (
+    <section ref={sectionRef} className={`rounded-[20px] p-2 shadow-card ${TIER_WRAPPER_BG[color]}`}>
+      <h2 className="mb-2 px-1 font-heading text-base font-bold text-brown-strong">{label}</h2>
+      <div className="grid grid-cols-3 gap-1.5 min-[600px]:grid-cols-4 min-[900px]:grid-cols-1 min-[1300px]:grid-cols-2">
+        {products.map((p) => (
+          <ProductCard
+            key={p.id}
+            producto={p}
+            cantidad={qty[p.id] ?? 0}
+            esInterno={esInterno}
+            grupo={color}
             onChange={(val) => onQtyChange(p.id, val)}
             onOpenKeypad={() => onOpenKeypad(p)}
           />

@@ -54,3 +54,40 @@ export function nombreCorto(item: { nombre: string; tamanio: string | null }): s
   }
   return item.nombre;
 }
+
+// Igual que nombreCorto() pero sin la palabra "Molde", solo para el texto
+// dentro del boton cuadrado/rectangular de la pantalla de despacho (ver
+// ProductCard) y su teclado de cantidad: "Molde 8 - Normal" -> "8 Normal",
+// "Molde 8 cuadrado - Semi especial" -> "8 Semi ■". La boleta impresa sigue
+// usando nombreCorto() tal cual, sin tocar.
+const ETIQUETA_ABREV_BOTON: Record<string, string> = {
+  ...ETIQUETA_ABREV,
+  "Oreo y Maracuyá": "Oreo",
+  "Rosa Negra": "Rosa negra",
+  "Semi especial con crema PIL": "Semi PIL",
+};
+
+export function nombreBoton(item: { nombre: string; tamanio: string | null }): string {
+  const match = RE_MOLDE_NOMBRE.exec(item.nombre);
+  if (match) {
+    const [, moldeRaw, etiquetaRaw] = match;
+    const { molde, cuadrado } = extraerCuadrado(moldeRaw);
+    const etiqueta = ETIQUETA_ABREV_BOTON[etiquetaRaw] ?? etiquetaRaw;
+    return `${molde} ${etiqueta}${cuadrado ? " ■" : ""}`;
+  }
+  if (item.tamanio) {
+    const moldeBase = MOLDE_LABEL[item.tamanio] ?? item.tamanio;
+    const { molde, cuadrado } = extraerCuadrado(moldeBase);
+    return `${molde} ${item.nombre}${cuadrado ? " ■" : ""}`;
+  }
+  return item.nombre;
+}
+
+// true si el producto es la variante "cuadrada" de un molde (ej. "Molde 8
+// cuadrado - Normal", tamanio "08C"): en pantalla va primero que su
+// contraparte redonda del mismo tamanio (ver ProductCard/despacho), para que
+// se vea de inmediato que hay dos moldes distintos del mismo numero. En la
+// boleta impresa el orden no cambia.
+export function esCuadrado(item: { tamanio: string | null }): boolean {
+  return item.tamanio?.endsWith("C") ?? false;
+}

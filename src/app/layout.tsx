@@ -40,7 +40,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
-  themeColor: "#ee8a5c",
+  themeColor: "#d1531f",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

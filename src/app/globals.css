@@ -1,22 +1,33 @@
 @import "tailwindcss";
 
 :root {
-  /* Paleta clonada de pedidos-gema (Gema Pastelería) */
-  --color-cream: #fff8f2;
-  --color-cream-soft: #fff9f3;
-  --color-peach: #ffd9c0;
-  --color-peach-strong: #fdc8a8;
-  --color-peach-soft: #ffe6d3;
-  --color-peach-light: #ffe9d6;
-  --color-border-soft: #e9dfd3;
-  --color-orange-500: #f7b08a;
-  --color-orange-600: #ee8a5c;
-  --color-orange-700: #e8793a;
-  --color-brown: #5a3418;
-  --color-brown-strong: #5c3a21;
-  --color-brown-soft: #8a7a6c;
-  --color-terracotta: #c0592b;
-  --color-terracotta-dark: #b85a24;
+  /* Paleta sacada del logo (LOGO DESPACHO GEMA.png): chocolate, terracota y
+     dorado son los 3 colores reales del archivo (ver valores exactos abajo);
+     el logo no trae fondo (es transparente), asi que el crema de fondo se
+     eligio a juego con el dorado/terracota, no se "extrajo" del archivo.
+     Valores exactos tomados del logo: chocolate #512410, terracota #d1531f,
+     dorado #cda348. */
+  --color-cream: #fdf6ea;
+  --color-cream-soft: #faf0de;
+  --color-peach: #efc98e;
+  --color-peach-strong: #e3a257;
+  --color-peach-soft: #f2dcb8;
+  --color-peach-light: #f6e2c2;
+  /* Dorado suave (detalles finos y bordes): version clara del dorado exacto
+     del logo (--color-gold). */
+  --color-border-soft: #e6d3a4;
+  --color-gold: #cda348;
+  --color-orange-500: #e2884f;
+  --color-orange-600: #c54a1a;
+  --color-orange-700: #d1531f;
+  --color-brown: #512410;
+  --color-brown-strong: #512410;
+  --color-brown-soft: #7d6049;
+  --color-terracotta: #d1531f;
+  --color-terracotta-dark: #ad4118;
+  /* Cafe/terracota suave: fondo del grupo "Especiales" en la pantalla de
+     despacho (ver A4 del pedido de rediseño), tonos derivados de terracotta. */
+  --color-terracotta-soft: #e8cbb0;
   --color-success-bg: #d8f1df;
   --color-success-text: #276b43;
   --color-danger-text: #b23b2e;
@@ -26,7 +37,7 @@
 
   --shadow-soft: 0 6px 18px rgba(46, 42, 38, 0.08);
   --shadow-hover: 0 14px 28px rgba(46, 42, 38, 0.14);
-  --shadow-button: 0 10px 22px rgba(232, 121, 58, 0.35);
+  --shadow-button: 0 10px 22px rgba(209, 83, 31, 0.35);
 }
 
 @theme inline {
@@ -42,6 +53,7 @@
   --color-peach-soft: var(--color-peach-soft);
   --color-peach-light: var(--color-peach-light);
   --color-border-soft: var(--color-border-soft);
+  --color-gold: var(--color-gold);
   --color-orange-500: var(--color-orange-500);
   --color-orange-600: var(--color-orange-600);
   --color-orange-700: var(--color-orange-700);
@@ -50,6 +62,7 @@
   --color-brown-soft: var(--color-brown-soft);
   --color-terracotta: var(--color-terracotta);
   --color-terracotta-dark: var(--color-terracotta-dark);
+  --color-terracotta-soft: var(--color-terracotta-soft);
   --color-success-bg: var(--color-success-bg);
   --color-success-text: var(--color-success-text);
   --color-danger-text: var(--color-danger-text);

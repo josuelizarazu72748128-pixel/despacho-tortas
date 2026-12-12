@@ -257,7 +257,9 @@ export async function POST(req: Request) {
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
-  const fecha = searchParams.get("fecha"); // YYYY-MM-DD
+  const fecha = searchParams.get("fecha"); // YYYY-MM-DD, un solo dia
+  const desde = searchParams.get("desde"); // YYYY-MM-DD, rango de fechas (historial)
+  const hasta = searchParams.get("hasta"); // YYYY-MM-DD
   const destinoId = searchParams.get("destinoId");
   const choferId = searchParams.get("choferId");
   const despachadorId = searchParams.get("despachadorId");
@@ -269,6 +271,11 @@ export async function GET(req: Request) {
     const inicio = new Date(`${fecha}T00:00:00.000-04:00`);
     const fin = new Date(`${fecha}T23:59:59.999-04:00`);
     where.fechaHora = { gte: inicio, lte: fin };
+  } else if (desde || hasta) {
+    const rango: { gte?: Date; lte?: Date } = {};
+    if (desde) rango.gte = new Date(`${desde}T00:00:00.000-04:00`);
+    if (hasta) rango.lte = new Date(`${hasta}T23:59:59.999-04:00`);
+    where.fechaHora = rango;
   }
   if (destinoId) where.destinoId = destinoId;
   if (choferId) where.choferId = choferId;

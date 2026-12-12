@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { Receipt, Package, Truck, TrendingUp } from "lucide-react";
 import { formatBs } from "@/lib/format";
@@ -55,6 +56,17 @@ export default function InicioPage() {
 
   return (
     <div className="flex-1 space-y-5 px-4 py-5 sm:px-6">
+      <div className="flex justify-center py-2">
+        <Image
+          src="/logo.png"
+          alt="Gema Pastelería"
+          width={640}
+          height={640}
+          priority
+          className="h-auto w-full max-w-[280px] sm:max-w-[340px]"
+        />
+      </div>
+
       <div>
         <h2 className="font-heading text-xl font-bold text-brown-strong">Panel del día</h2>
         <p className="text-sm font-semibold text-brown-soft">
