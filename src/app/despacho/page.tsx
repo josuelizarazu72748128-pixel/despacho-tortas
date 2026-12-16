@@ -4,16 +4,15 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { MapPin, ArrowLeftRight, Search, Eraser, UserRound, Truck, Lock, CalendarClock } from "lucide-react";
-import { getCategoryIcon } from "@/lib/categoryIcons";
 import { formatBs } from "@/lib/format";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import Toast, { type ToastData } from "@/components/Toast";
 import DispatchSummaryModal from "@/components/DispatchSummaryModal";
-import ProductCard, { type ColorGrupo } from "@/components/ProductCard";
+import ProductCard from "@/components/ProductCard";
 import CantidadModal from "@/components/CantidadModal";
 import { nombreBoton, esCuadrado } from "@/lib/nombreCorto";
 import { VARIANTE_TIER, TIER_ORDEN, type Tier } from "@/lib/agruparBoleta";
-import { useTopBarOverride } from "@/components/TopBarOverrideContext";
+import { colorPorGrupo } from "@/lib/categoryColors";
 import type {
   CatalogoResponse,
   DespachoDetalle,
@@ -32,11 +31,6 @@ const TIER_TITULO_PANTALLA: Record<Tier, string> = {
   NORMALES: "Normales",
   SEMI_ESPECIALES: "Semi",
   ESPECIALES: "Especiales",
-};
-const TIER_COLOR: Record<Tier, ColorGrupo> = {
-  NORMALES: "normales",
-  SEMI_ESPECIALES: "semi",
-  ESPECIALES: "especiales",
 };
 // Orden de variante dentro de su grupo en pantalla (ej. dentro de "Semi":
 // primero SEMI, despues SEMI_PIL). Independiente del orden de la boleta.
@@ -57,7 +51,7 @@ interface Seccion {
   id: string;
   titulo: string;
   productos: ProductoCatalogo[];
-  color: ColorGrupo;
+  orden: number; // para ciclar color cuando el titulo no tiene un color fijo (ver categoryColors.ts)
 }
 
 function sinAcentos(texto: string): string {
@@ -147,10 +141,7 @@ function DespachoPageInner() {
   const [toast, setToast] = useState<ToastData | null>(null);
   const qtySnapshotRef = useRef<Record<string, number>>({});
 
-  const { setOverride } = useTopBarOverride();
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
-  const [barraFija, setBarraFija] = useState(false);
   const [seccionActivaId, setSeccionActivaId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -337,7 +328,7 @@ function DespachoPageInner() {
         id: `torta-tier-${tier}`,
         titulo: TIER_TITULO_PANTALLA[tier],
         productos,
-        color: TIER_COLOR[tier],
+        orden: 0, // el titulo (Normales/Semi/Especiales) siempre tiene color fijo, el orden no se usa
       };
     }).filter((s) => s.productos.length > 0);
   }, [catalogo, categoria, search, origenTab]);
@@ -354,7 +345,7 @@ function DespachoPageInner() {
     for (const cat of cats) {
       const productosFiltrados = cat.productos.filter((p) => !term || sinAcentos(p.nombre).includes(term));
       if (productosFiltrados.length === 0) continue;
-      resultado.push({ id: cat.id, titulo: cat.nombre, productos: productosFiltrados, color: "neutro" });
+      resultado.push({ id: cat.id, titulo: cat.nombre, productos: productosFiltrados, orden: cat.orden });
     }
 
     // "Cuadradas": junta sus propios productos (si el destino los tiene) con
@@ -371,7 +362,12 @@ function DespachoPageInner() {
         (a, b) => (a.tamanioOrden ?? 99) - (b.tamanioOrden ?? 99) || a.nombre.localeCompare(b.nombre)
       );
       if (combinadas.length > 0) {
-        resultado.unshift({ id: catCuadradas?.id ?? "cuadradas-virtual", titulo: "Cuadradas", productos: combinadas, color: "neutro" });
+        resultado.unshift({
+          id: catCuadradas?.id ?? "cuadradas-virtual",
+          titulo: "Cuadradas",
+          productos: combinadas,
+          orden: catCuadradas?.orden ?? 0,
+        });
       }
     }
 
@@ -394,16 +390,12 @@ function DespachoPageInner() {
     window.scrollTo({ top, behavior: "smooth" });
   }
 
-  // Mientras se baja en la página, la barra fija de arriba (Inicio/Despacho/
-  // Historial) se reemplaza por la barra de categorías; al volver cerca del
-  // tope, reaparece la barra normal. También se resalta la sección visible.
+  // Resalta la sección visible mientras se baja en la página (para la barra
+  // de grupos sticky, ver mas abajo en el JSX).
   useEffect(() => {
     if (!destino) return;
     let frame = 0;
     function medir() {
-      const sentinel = sentinelRef.current;
-      setBarraFija(sentinel ? sentinel.getBoundingClientRect().top < 0 : false);
-
       // Si ya se llegó al fondo de la página, la última sección no siempre
       // alcanza a cruzar el umbral (no hay más contenido abajo para
       // empujarla) — en ese caso se resalta igual como "activa".
@@ -431,37 +423,6 @@ function DespachoPageInner() {
       if (frame) cancelAnimationFrame(frame);
     };
   }, [destino, secciones]);
-
-  useEffect(() => {
-    if (!destino || !barraFija || secciones.length === 0) {
-      setOverride(null);
-      return;
-    }
-    // Sincroniza el contenido de la barra fija de NavBar con la sección
-    // visible actual: es la forma prevista de "portar" UI hacia ese slot
-    // compartido (ver TopBarOverrideContext), no estado derivado local.
-    setOverride(
-      <div className="flex w-full gap-2 overflow-x-auto px-4 py-2.5 sm:px-6">
-        {secciones.map((s) => {
-          const active = seccionActivaId === s.id;
-          return (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => saltarASeccion(s.id)}
-              className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-bold transition-colors duration-150 active:scale-95 ${
-                active ? "gradient-btn text-white shadow-btn" : "bg-white text-brown-strong shadow-card"
-              }`}
-            >
-              {s.titulo}
-            </button>
-          );
-        })}
-      </div>
-    );
-    return () => setOverride(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [destino, barraFija, secciones, seccionActivaId]);
 
   function setProductQty(productId: string, value: number) {
     setQty((prev) => ({ ...prev, [productId]: value }));
@@ -659,9 +620,11 @@ function DespachoPageInner() {
   }
 
   return (
-    <div className="flex flex-1 flex-col" style={{ paddingBottom: puedeGuardar ? "96px" : "0" }}>
-      <div ref={sentinelRef} aria-hidden className="h-px w-full" />
-      <div className="px-4 pt-4 sm:px-6">
+    <div
+      className="relative left-1/2 right-1/2 flex w-screen -mx-[50vw] flex-1 flex-col"
+      style={{ paddingBottom: puedeGuardar ? "96px" : "0" }}
+    >
+      <div className="px-3 pt-3">
         {corrigiendoId && (
           <p className="mb-2 rounded-xl bg-peach-light px-3 py-2 text-xs font-bold text-danger-text">
             Corrigiendo el despacho anulado. Cambia solo lo que estaba mal y confirma.
@@ -853,40 +816,34 @@ function DespachoPageInner() {
             })}
           </div>
         )}
+      </div>
 
-        <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-          <button
-            type="button"
-            onClick={() => setCategoria("all")}
-            className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-bold transition-colors duration-150 active:scale-95 ${
-              categoria === "all"
-                ? "gradient-btn text-white shadow-btn"
-                : "bg-white text-brown-strong shadow-card"
-            }`}
-          >
-            Todos
-          </button>
-          {catalogo?.categorias.filter((cat) => cat.origen === origenTab).map((cat) => {
-            const Icon = getCategoryIcon(cat.nombre);
-            const active = categoria === cat.id;
+      {/* Barra de grupos: unica, fija arriba (pegada debajo del menu
+          Inicio/Despacho/Historial en tablet/escritorio, que tambien queda
+          fijo), siempre visible mientras hay secciones que mostrar - igual
+          en celular, tablet y escritorio. Toca un grupo y salta a su
+          columna. */}
+      {secciones.length > 0 && (
+        <div className="sticky top-0 z-20 flex gap-2 overflow-x-auto bg-cream/95 px-3 py-2.5 backdrop-blur md:top-14">
+          {secciones.map((s) => {
+            const active = seccionActivaId === s.id;
             return (
               <button
-                key={cat.id}
+                key={s.id}
                 type="button"
-                onClick={() => setCategoria(cat.id)}
-                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-bold transition-colors duration-150 active:scale-95 ${
+                onClick={() => saltarASeccion(s.id)}
+                className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-bold transition-colors duration-150 active:scale-95 ${
                   active ? "gradient-btn text-white shadow-btn" : "bg-white text-brown-strong shadow-card"
                 }`}
               >
-                <Icon size={16} />
-                {cat.nombre}
+                {s.titulo}
               </button>
             );
           })}
         </div>
-      </div>
+      )}
 
-      <div className="flex-1 space-y-4 px-4 py-4 sm:px-6">
+      <div className="flex-1 px-3 py-3">
         {cargandoCatalogo && (
           <p className="py-10 text-center text-sm font-semibold text-brown-soft">Cargando catálogo…</p>
         )}
@@ -899,14 +856,19 @@ function DespachoPageInner() {
           </p>
         )}
 
-        {tierSecciones.length > 0 && (
-          <div className="grid grid-cols-1 gap-4 min-[900px]:grid-cols-3 min-[900px]:items-start">
-            {tierSecciones.map((s) => (
-              <TierColumnSection
+        {/* Los breakpoints se piden a 820/1280/1440, pero se activan unos px
+            antes (804/1264/1424): en Windows con scrollbar clasica (no
+            "overlay") el ancho util es unos 15-17px menos que el de la
+            ventana, y si el corte fuera exacto se quedaria una columna atras
+            justo en esos anchos. */}
+        {secciones.length > 0 && (
+          <div className="grid grid-cols-1 gap-3 min-[804px]:grid-cols-2 min-[1264px]:grid-cols-3 min-[1424px]:grid-cols-4 min-[804px]:items-start">
+            {secciones.map((s) => (
+              <GroupSection
                 key={s.id}
                 sectionRef={(el) => registrarSectionRef(s.id, el)}
                 label={s.titulo}
-                color={s.color}
+                orden={s.orden}
                 products={s.productos}
                 esInterno={esInterno}
                 qty={qty}
@@ -916,24 +878,11 @@ function DespachoPageInner() {
             ))}
           </div>
         )}
-
-        {otrasSecciones.map((s) => (
-          <GenericCategorySection
-            key={s.id}
-            sectionRef={(el) => registrarSectionRef(s.id, el)}
-            label={s.titulo}
-            products={s.productos}
-            esInterno={esInterno}
-            qty={qty}
-            onQtyChange={setProductQty}
-            onOpenKeypad={setProductoTeclado}
-          />
-        ))}
       </div>
 
       {puedeGuardar && (
         <div className="fixed inset-x-0 bottom-16 z-40 border-t border-border-soft bg-white shadow-[0_-8px_24px_rgba(46,42,38,0.1)] md:bottom-0">
-          <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center justify-between gap-3 px-3 py-3">
             <div className="leading-tight">
               <span className="block text-xs font-extrabold uppercase tracking-wide text-brown-soft">
                 {productCount} producto{productCount === 1 ? "" : "s"} · {unitCount} unidad{unitCount === 1 ? "" : "es"}
@@ -1018,8 +967,17 @@ function DespachoPageInner() {
   );
 }
 
-function GenericCategorySection({
+// Un grupo (Normales/Semi/Especiales/Cuadradas/Brazos/Pays/Masas/Otros/
+// Insumos, o una categoria de Edificio/Heladeria) es siempre una columna con
+// su propio color: fondo tenue para toda la columna, franja solida detras
+// del titulo, y el color "intenso" se lo pasa a cada boton para cuando tenga
+// cantidad cargada (ver categoryColors.ts y ProductCard). Dos botones por
+// fila dentro de la columna en cualquier ancho de pantalla: el numero de
+// columnas lado a lado lo decide el grid que envuelve a GroupSection en
+// DespachoPageInner, no esto de aqui.
+function GroupSection({
   label,
+  orden,
   products,
   esInterno,
   qty,
@@ -1028,6 +986,7 @@ function GenericCategorySection({
   sectionRef,
 }: {
   label: string;
+  orden: number;
   products: ProductoCatalogo[];
   esInterno: boolean;
   qty: Record<string, number>;
@@ -1035,66 +994,20 @@ function GenericCategorySection({
   onOpenKeypad: (producto: ProductoCatalogo) => void;
   sectionRef?: (el: HTMLElement | null) => void;
 }) {
+  const color = colorPorGrupo(label, orden);
   return (
-    <section ref={sectionRef}>
-      <h2 className="mb-2 px-1 font-heading text-base font-bold text-brown-strong">{label}</h2>
-      <div className="grid grid-cols-2 gap-2 min-[500px]:grid-cols-3 min-[700px]:grid-cols-4 min-[1000px]:grid-cols-5 min-[1400px]:grid-cols-6">
+    <section ref={sectionRef} className={`rounded-[20px] p-2.5 shadow-card ${color.wrapperBg}`}>
+      <h2 className={`mb-2 inline-block rounded-lg px-2.5 py-1 font-heading text-sm font-bold text-choco-dark ${color.stripeBg}`}>
+        {label}
+      </h2>
+      <div className="grid grid-cols-2 gap-2">
         {products.map((p) => (
           <ProductCard
             key={p.id}
             producto={p}
             cantidad={qty[p.id] ?? 0}
             esInterno={esInterno}
-            onChange={(val) => onQtyChange(p.id, val)}
-            onOpenKeypad={() => onOpenKeypad(p)}
-          />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-// Columna de un grupo de "Tortas" (Normales/Semi/Especiales): en celular y
-// tablet vertical es un bloque normal a todo el ancho; desde 900px queda
-// lado a lado con las otras dos columnas (ver el grid que la envuelve en
-// DespachoPageInner), con su propio color de fondo para reconocerla sin leer.
-const TIER_WRAPPER_BG: Record<ColorGrupo, string> = {
-  normales: "bg-cream-soft",
-  semi: "bg-peach-light",
-  especiales: "bg-terracotta-soft",
-  neutro: "bg-white",
-};
-
-function TierColumnSection({
-  label,
-  color,
-  products,
-  esInterno,
-  qty,
-  onQtyChange,
-  onOpenKeypad,
-  sectionRef,
-}: {
-  label: string;
-  color: ColorGrupo;
-  products: ProductoCatalogo[];
-  esInterno: boolean;
-  qty: Record<string, number>;
-  onQtyChange: (productId: string, value: number) => void;
-  onOpenKeypad: (producto: ProductoCatalogo) => void;
-  sectionRef?: (el: HTMLElement | null) => void;
-}) {
-  return (
-    <section ref={sectionRef} className={`rounded-[20px] p-2 shadow-card ${TIER_WRAPPER_BG[color]}`}>
-      <h2 className="mb-2 px-1 font-heading text-base font-bold text-brown-strong">{label}</h2>
-      <div className="grid grid-cols-3 gap-1.5 min-[600px]:grid-cols-4 min-[900px]:grid-cols-1 min-[1300px]:grid-cols-2">
-        {products.map((p) => (
-          <ProductCard
-            key={p.id}
-            producto={p}
-            cantidad={qty[p.id] ?? 0}
-            esInterno={esInterno}
-            grupo={color}
+            colorIntense={color.intense}
             onChange={(val) => onQtyChange(p.id, val)}
             onOpenKeypad={() => onOpenKeypad(p)}
           />

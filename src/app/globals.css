@@ -32,6 +32,37 @@
   --color-success-text: #276b43;
   --color-danger-text: #b23b2e;
 
+  /* Texto fijo de los botones de la cuadricula de despacho (pedido del 16
+     dic: "siempre en cafe chocolate oscuro", un tono mas oscuro que
+     --color-brown-strong, solo para ese texto/borde). */
+  --color-choco-dark: #3e1f10;
+
+  /* Colores por grupo de la pantalla de despacho (pedido del 16 dic): cada
+     grupo tiene un color fijo por NOMBRE (no por orden), bien distinto del
+     resto. "-intense" es la version mas fuerte del boton cuando ya tiene
+     cantidad cargada; el fondo tenue de la columna usa el color base a baja
+     opacidad (ver src/lib/categoryColors.ts). Grupos que no estan en esta
+     lista (categorias de Edificio/Heladeria) ciclan estos mismos 9 colores
+     por su "orden" para que tambien queden distintos entre si. */
+  --color-grp-normales: #f6e3a1;
+  --color-grp-normales-intense: #f3d262;
+  --color-grp-semi: #f6b77c;
+  --color-grp-semi-intense: #f5953b;
+  --color-grp-especiales: #efa3b5;
+  --color-grp-especiales-intense: #e86886;
+  --color-grp-cuadradas: #a9d3ee;
+  --color-grp-cuadradas-intense: #6fb7e6;
+  --color-grp-brazos: #a8dcc0;
+  --color-grp-brazos-intense: #76cc9e;
+  --color-grp-pays: #cdb9e6;
+  --color-grp-pays-intense: #aa86d7;
+  --color-grp-masas: #d9ae84;
+  --color-grp-masas-intense: #cd8d4e;
+  --color-grp-otros: #d9d6d0;
+  --color-grp-otros-intense: #beb7a9;
+  --color-grp-insumos: #c9d99a;
+  --color-grp-insumos-intense: #b1ca67;
+
   --background: var(--color-cream);
   --foreground: var(--color-brown);
 
@@ -66,6 +97,27 @@
   --color-success-bg: var(--color-success-bg);
   --color-success-text: var(--color-success-text);
   --color-danger-text: var(--color-danger-text);
+
+  --color-choco-dark: var(--color-choco-dark);
+
+  --color-grp-normales: var(--color-grp-normales);
+  --color-grp-normales-intense: var(--color-grp-normales-intense);
+  --color-grp-semi: var(--color-grp-semi);
+  --color-grp-semi-intense: var(--color-grp-semi-intense);
+  --color-grp-especiales: var(--color-grp-especiales);
+  --color-grp-especiales-intense: var(--color-grp-especiales-intense);
+  --color-grp-cuadradas: var(--color-grp-cuadradas);
+  --color-grp-cuadradas-intense: var(--color-grp-cuadradas-intense);
+  --color-grp-brazos: var(--color-grp-brazos);
+  --color-grp-brazos-intense: var(--color-grp-brazos-intense);
+  --color-grp-pays: var(--color-grp-pays);
+  --color-grp-pays-intense: var(--color-grp-pays-intense);
+  --color-grp-masas: var(--color-grp-masas);
+  --color-grp-masas-intense: var(--color-grp-masas-intense);
+  --color-grp-otros: var(--color-grp-otros);
+  --color-grp-otros-intense: var(--color-grp-otros-intense);
+  --color-grp-insumos: var(--color-grp-insumos);
+  --color-grp-insumos-intense: var(--color-grp-insumos-intense);
 }
 
 html {
