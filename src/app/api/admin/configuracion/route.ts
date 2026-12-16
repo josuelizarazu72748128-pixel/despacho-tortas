@@ -16,6 +16,7 @@ export async function GET() {
     pinChoferActivo: config.pinChoferActivo,
     permitirCargaFechaAnterior: config.permitirCargaFechaAnterior,
     reiniciarNumeracionMensual: config.reiniciarNumeracionMensual,
+    precioPorPorcionHeladeria: Number(config.precioPorPorcionHeladeria),
   });
 }
 
@@ -29,6 +30,7 @@ export async function PATCH(req: Request) {
     pinChoferActivo?: boolean;
     permitirCargaFechaAnterior?: boolean;
     reiniciarNumeracionMensual?: boolean;
+    precioPorPorcionHeladeria?: number;
   } = {};
   if (typeof body?.pinDespachadorActivo === "boolean") data.pinDespachadorActivo = body.pinDespachadorActivo;
   if (typeof body?.pinChoferActivo === "boolean") data.pinChoferActivo = body.pinChoferActivo;
@@ -38,11 +40,14 @@ export async function PATCH(req: Request) {
   if (typeof body?.reiniciarNumeracionMensual === "boolean") {
     data.reiniciarNumeracionMensual = body.reiniciarNumeracionMensual;
   }
+  if (typeof body?.precioPorPorcionHeladeria === "number" && body.precioPorPorcionHeladeria >= 0) {
+    data.precioPorPorcionHeladeria = body.precioPorPorcionHeladeria;
+  }
   if (Object.keys(data).length === 0) {
     return NextResponse.json(
       {
         error:
-          "Falta pinDespachadorActivo, pinChoferActivo, permitirCargaFechaAnterior o reiniciarNumeracionMensual (boolean)",
+          "Falta pinDespachadorActivo, pinChoferActivo, permitirCargaFechaAnterior, reiniciarNumeracionMensual o precioPorPorcionHeladeria",
       },
       { status: 400 }
     );
@@ -59,5 +64,6 @@ export async function PATCH(req: Request) {
     pinChoferActivo: config.pinChoferActivo,
     permitirCargaFechaAnterior: config.permitirCargaFechaAnterior,
     reiniciarNumeracionMensual: config.reiniciarNumeracionMensual,
+    precioPorPorcionHeladeria: Number(config.precioPorPorcionHeladeria),
   });
 }

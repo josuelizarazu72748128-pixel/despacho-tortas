@@ -19,6 +19,13 @@ interface CrearDespachoBody {
   notas?: string;
   correccionDeId?: string;
   items: ItemEntrada[];
+  // Casilla "Extra" (ver Destino.extraActivo): monto libre + nota corta.
+  // Se rechaza si el destino no tiene la casilla encendida.
+  extra?: { monto: number; nota: string };
+  // Casilla de porciones (ver Destino.porcionesActivo): solo la cantidad; el
+  // monto lo calcula el servidor con la tarifa vigente, nunca se confia en
+  // un monto mandado por el cliente.
+  porciones?: number;
   // Solo para carga admin de despachos con fecha anterior (ver
   // Configuracion.permitirCargaFechaAnterior). Se ignora/rechaza si quien
   // llama no tiene sesion admin valida: un despachador nunca puede setear
@@ -34,8 +41,19 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "JSON invalido" }, { status: 400 });
   }
 
-  const { destinoId, despachadorId, despachadorPin, choferId, choferPin, notas, correccionDeId, items, fechaHora } =
-    body;
+  const {
+    destinoId,
+    despachadorId,
+    despachadorPin,
+    choferId,
+    choferPin,
+    notas,
+    correccionDeId,
+    items,
+    extra,
+    porciones,
+    fechaHora,
+  } = body;
 
   if (!destinoId || typeof destinoId !== "string") {
     return NextResponse.json({ error: "Falta destinoId" }, { status: 400 });
@@ -54,16 +72,40 @@ export async function POST(req: Request) {
     (it) => it && typeof it.productoId === "string" && Number.isInteger(it.cantidad) && it.cantidad > 0
   );
 
-  if (itemsValidos.length === 0) {
-    return NextResponse.json(
-      { error: "El despacho no puede estar vacio. Agrega al menos un producto." },
-      { status: 400 }
-    );
-  }
-
   const destino = await prisma.destino.findUnique({ where: { id: destinoId } });
   if (!destino || !destino.activo) {
     return NextResponse.json({ error: "Destino no encontrado" }, { status: 404 });
+  }
+
+  let extraValido: { monto: number; nota: string } | undefined;
+  if (extra !== undefined && extra !== null) {
+    if (!destino.extraActivo) {
+      return NextResponse.json({ error: "Este destino no tiene activada la casilla Extra" }, { status: 400 });
+    }
+    const monto = Number(extra.monto);
+    const nota = typeof extra.nota === "string" ? extra.nota.trim() : "";
+    if (!Number.isFinite(monto) || monto <= 0 || !nota) {
+      return NextResponse.json({ error: "El Extra necesita un monto mayor a 0 y una nota" }, { status: 400 });
+    }
+    extraValido = { monto, nota };
+  }
+
+  let porcionesValidas: number | undefined;
+  if (porciones !== undefined && porciones !== null) {
+    if (!destino.porcionesActivo) {
+      return NextResponse.json({ error: "Este destino no tiene activada la casilla de porciones" }, { status: 400 });
+    }
+    if (!Number.isInteger(porciones) || porciones <= 0) {
+      return NextResponse.json({ error: "Las porciones deben ser un numero entero mayor a 0" }, { status: 400 });
+    }
+    porcionesValidas = porciones;
+  }
+
+  if (itemsValidos.length === 0 && !extraValido && !porcionesValidas) {
+    return NextResponse.json(
+      { error: "El despacho no puede estar vacio. Agrega al menos un producto, Extra o porciones." },
+      { status: 400 }
+    );
   }
 
   const despachador = await prisma.persona.findUnique({ where: { id: despachadorId } });
@@ -156,12 +198,6 @@ export async function POST(req: Request) {
 
   const productoIds = itemsValidos.map((it) => it.productoId);
 
-  const ocultos = await prisma.destinoProductoOculto.findMany({
-    where: { destinoId, productoId: { in: productoIds } },
-    select: { productoId: true },
-  });
-  const ocultosSet = new Set(ocultos.map((o) => o.productoId));
-
   const productos = await prisma.producto.findMany({
     where: { id: { in: productoIds } },
     include: {
@@ -172,7 +208,7 @@ export async function POST(req: Request) {
 
   for (const item of itemsValidos) {
     const producto = productoPorId.get(item.productoId);
-    if (!producto || !producto.activo || ocultosSet.has(item.productoId)) {
+    if (!producto || !producto.activo) {
       return NextResponse.json(
         { error: "Uno de los productos no esta disponible para este destino." },
         { status: 400 }
@@ -217,6 +253,20 @@ export async function POST(req: Request) {
     };
   });
 
+  let extraMontoCentavos: number | null = null;
+  if (extraValido) {
+    extraMontoCentavos = aCentavos(extraValido.monto);
+    totalCentavos += extraMontoCentavos;
+    hayPrecio = true;
+  }
+
+  let porcionesMontoCentavos: number | null = null;
+  if (porcionesValidas) {
+    porcionesMontoCentavos = calcularSubtotalCentavos(config.precioPorPorcionHeladeria, porcionesValidas);
+    totalCentavos += porcionesMontoCentavos;
+    hayPrecio = true;
+  }
+
   const ahora = fechaHoraBackdate ?? new Date();
 
   // El codigo se genera por destino+periodo (ver DestinoContador), dentro de
@@ -243,6 +293,10 @@ export async function POST(req: Request) {
         choferConfirmadoEn: ahora,
         notas: notas?.trim() || null,
         total: destino.grupo === "INTERNO" ? null : hayPrecio ? centavosADecimal(totalCentavos) : 0,
+        extraMonto: extraMontoCentavos !== null ? centavosADecimal(extraMontoCentavos) : null,
+        extraNota: extraValido?.nota ?? null,
+        porciones: porcionesValidas ?? null,
+        porcionesMonto: porcionesMontoCentavos !== null ? centavosADecimal(porcionesMontoCentavos) : null,
         correccionDeId: correccionDeIdValido,
         codigo,
         ...(fechaHoraBackdate ? { fechaHora: fechaHoraBackdate, cargadoDespues: true } : {}),

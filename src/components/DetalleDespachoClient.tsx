@@ -192,6 +192,18 @@ export default function DetalleDespachoClient({ id }: { id: string }) {
               {linea.cantidad} x {linea.nombre}
             </p>
           ))}
+          {despacho.extraMonto !== null && (
+            <div className="flex items-center justify-between gap-3 text-sm font-bold text-brown">
+              <span className="min-w-0 truncate">Extra: {despacho.extraNota}</span>
+              <span>{formatBs(despacho.extraMonto)}</span>
+            </div>
+          )}
+          {despacho.porcionesMonto !== null && (
+            <div className="flex items-center justify-between gap-3 text-sm font-bold text-brown">
+              <span>Porciones ({despacho.porciones})</span>
+              {mostrarPrecios && <span>{formatBs(despacho.porcionesMonto)}</span>}
+            </div>
+          )}
         </div>
 
         <div className="mt-3 flex items-center justify-between border-t border-dashed border-border-soft pt-2">

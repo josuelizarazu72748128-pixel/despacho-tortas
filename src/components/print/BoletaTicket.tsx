@@ -89,6 +89,32 @@ export default function BoletaTicket({ despacho }: { despacho: DespachoDetalle }
         </div>
       )}
 
+      {(despacho.extraMonto !== null || despacho.porcionesMonto !== null) && (
+        <div>
+          <div className="ticket-sep" />
+          {/* El Extra siempre muestra su monto, aunque este destino no imprima
+              precios en general (es un cargo puntual que se le debe avisar
+              siempre a quien recibe la boleta). */}
+          {despacho.extraMonto !== null && (
+            <p className="ticket-linea-dotted">
+              <span className="ticket-linea-dotted-nombre">Extra: {despacho.extraNota}</span>
+              <span className="ticket-dots" />
+              <span>{formatNumero(despacho.extraMonto)}</span>
+            </p>
+          )}
+          {despacho.porcionesMonto !== null &&
+            (mostrarPrecios ? (
+              <p className="ticket-linea-dotted">
+                <span className="ticket-linea-dotted-nombre">Porciones ({despacho.porciones})</span>
+                <span className="ticket-dots" />
+                <span>{formatNumero(despacho.porcionesMonto)}</span>
+              </p>
+            ) : (
+              <p className="ticket-linea">Porciones: {despacho.porciones}</p>
+            ))}
+        </div>
+      )}
+
       <div className="ticket-sep" />
 
       <div className="ticket-final">

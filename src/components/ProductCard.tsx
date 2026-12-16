@@ -47,6 +47,7 @@ export default function ProductCard({
   const nombre = nombreBoton(producto);
   const colores = COLORES_GRUPO[grupo];
   const [flash, setFlash] = useState(false);
+  const porGramo = producto.vendidoPorGramo;
 
   function destellar() {
     setFlash(true);
@@ -56,6 +57,12 @@ export default function ProductCard({
   function incrementar() {
     tapFeedback();
     destellar();
+    // "Crema batida" se anota en gramos: tocar el cuerpo abre el teclado en
+    // vez de sumar de a 1 (sumar un gramo por toque no tendria sentido).
+    if (porGramo) {
+      onOpenKeypad();
+      return;
+    }
     onChange(cantidad + 1);
   }
 
@@ -88,7 +95,7 @@ export default function ProductCard({
           <p
             className={`truncate text-[10px] font-semibold leading-tight ${activa ? colores.textoActiva : colores.texto} opacity-80`}
           >
-            {formatBs(producto.precio)}
+            {porGramo ? `${formatBs(producto.precio)}/g` : formatBs(producto.precio)}
           </p>
         )}
       </div>

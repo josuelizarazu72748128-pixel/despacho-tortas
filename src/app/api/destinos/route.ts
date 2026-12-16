@@ -16,6 +16,8 @@ export async function GET() {
       listaPrecioId: d.listaPrecioId,
       listaPrecioNombre: d.listaPrecio?.nombre ?? null,
       origenesOcultos: d.origenesOcultos,
+      extraActivo: d.extraActivo,
+      porcionesActivo: d.porcionesActivo,
     }))
   );
 }

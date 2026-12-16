@@ -18,6 +18,7 @@ const GRUPOS: { value: GrupoDestino; label: string }[] = [
 interface ListaPrecio {
   id: string;
   nombre: string;
+  protegida: boolean;
 }
 interface DestinoAdmin {
   id: string;
@@ -27,6 +28,8 @@ interface DestinoAdmin {
   activo: boolean;
   imprimirPrecios: boolean;
   imprimirQR: boolean;
+  extraActivo: boolean;
+  porcionesActivo: boolean;
   listaPrecioId: string | null;
   listaPrecio: ListaPrecio | null;
   origenesOcultos: OrigenProducto[];
@@ -39,7 +42,7 @@ export default function Lugares() {
 
   const [nombre, setNombre] = useState("");
   const [grupo, setGrupo] = useState<GrupoDestino>("EXTERNO");
-  const [listaPrecioId, setListaPrecioId] = useState("");
+  const [copiarDeListaId, setCopiarDeListaId] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
@@ -48,10 +51,6 @@ export default function Lugares() {
   const [editNombre, setEditNombre] = useState("");
   const [editPrefijo, setEditPrefijo] = useState("");
   const [errorEdit, setErrorEdit] = useState<string | null>(null);
-
-  const [nuevaListaNombre, setNuevaListaNombre] = useState("");
-  const [creandoLista, setCreandoLista] = useState(false);
-  const [errorLista, setErrorLista] = useState<string | null>(null);
 
   const [borrarId, setBorrarId] = useState<string | null>(null);
   const [borrando, setBorrando] = useState(false);
@@ -66,10 +65,13 @@ export default function Lugares() {
       fetch("/api/admin/destinos").then((r) => r.json()),
       fetch("/api/admin/listas").then((r) => r.json()),
     ])
-      .then(([d, l]) => {
+      .then(([d, l]: [DestinoAdmin[], ListaPrecio[]]) => {
         setDestinos(d);
         setListas(l);
-        if (!listaPrecioId && l.length > 0) setListaPrecioId(l[0].id);
+        if (!copiarDeListaId) {
+          const sacaba = l.find((x) => x.protegida) ?? l[0];
+          if (sacaba) setCopiarDeListaId(sacaba.id);
+        }
       })
       .finally(() => setCargando(false));
   }
@@ -85,10 +87,6 @@ export default function Lugares() {
       setError("Completa el nombre del destino");
       return;
     }
-    if (grupo !== "INTERNO" && !listaPrecioId) {
-      setError("Elige una lista de precios");
-      return;
-    }
     setEnviando(true);
     try {
       const res = await fetch("/api/admin/destinos", {
@@ -97,7 +95,7 @@ export default function Lugares() {
         body: JSON.stringify({
           nombre: nombre.trim(),
           grupo,
-          listaPrecioId: grupo === "INTERNO" ? undefined : listaPrecioId,
+          copiarDeListaId: grupo === "INTERNO" ? undefined : copiarDeListaId,
         }),
       });
       if (!res.ok) {
@@ -111,33 +109,6 @@ export default function Lugares() {
       setError(e instanceof Error ? e.message : "Error desconocido");
     } finally {
       setEnviando(false);
-    }
-  }
-
-  async function crearLista() {
-    setErrorLista(null);
-    if (!nuevaListaNombre.trim()) {
-      setErrorLista("Escribe un nombre para la nueva lista");
-      return;
-    }
-    setCreandoLista(true);
-    try {
-      const res = await fetch("/api/admin/listas", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nombre: nuevaListaNombre.trim() }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || "No se pudo crear la lista");
-      }
-      setToast({ message: `Lista "${nuevaListaNombre.trim()}" creada con los precios de Sacaba` });
-      setNuevaListaNombre("");
-      cargar();
-    } catch (e) {
-      setErrorLista(e instanceof Error ? e.message : "Error desconocido");
-    } finally {
-      setCreandoLista(false);
     }
   }
 
@@ -166,20 +137,14 @@ export default function Lugares() {
   }
 
   async function cambiarGrupo(d: DestinoAdmin, nuevoGrupo: GrupoDestino) {
-    await fetch(`/api/admin/destinos/${d.id}`, {
+    const res = await fetch(`/api/admin/destinos/${d.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ grupo: nuevoGrupo }),
     });
-    cargar();
-  }
-
-  async function cambiarLista(d: DestinoAdmin, nuevaListaId: string) {
-    await fetch(`/api/admin/destinos/${d.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ listaPrecioId: nuevaListaId }),
-    });
+    if (res.ok && nuevoGrupo === "EXTERNO" && !d.listaPrecioId) {
+      setToast({ message: `"${d.nombre}" es externo pero no tiene lista propia: bórralo y créalo de nuevo para asignarle una.` });
+    }
     cargar();
   }
 
@@ -246,6 +211,46 @@ export default function Lugares() {
     marcarGuardando(key, false);
   }
 
+  async function alternarExtraActivo(d: DestinoAdmin) {
+    const key = `${d.id}:extraActivo`;
+    if (estaGuardando(key)) return;
+    const nuevo = !d.extraActivo;
+    marcarGuardando(key, true);
+    await guardarOptimista({
+      aplicar: () => setDestinos((prev) => prev.map((x) => (x.id === d.id ? { ...x, extraActivo: nuevo } : x))),
+      revertir: () =>
+        setDestinos((prev) => prev.map((x) => (x.id === d.id ? { ...x, extraActivo: d.extraActivo } : x))),
+      guardar: () =>
+        fetch(`/api/admin/destinos/${d.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ extraActivo: nuevo }),
+        }),
+      onError: (mensaje) => setToast({ message: mensaje }),
+    });
+    marcarGuardando(key, false);
+  }
+
+  async function alternarPorcionesActivo(d: DestinoAdmin) {
+    const key = `${d.id}:porcionesActivo`;
+    if (estaGuardando(key)) return;
+    const nuevo = !d.porcionesActivo;
+    marcarGuardando(key, true);
+    await guardarOptimista({
+      aplicar: () => setDestinos((prev) => prev.map((x) => (x.id === d.id ? { ...x, porcionesActivo: nuevo } : x))),
+      revertir: () =>
+        setDestinos((prev) => prev.map((x) => (x.id === d.id ? { ...x, porcionesActivo: d.porcionesActivo } : x))),
+      guardar: () =>
+        fetch(`/api/admin/destinos/${d.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ porcionesActivo: nuevo }),
+        }),
+      onError: (mensaje) => setToast({ message: mensaje }),
+    });
+    marcarGuardando(key, false);
+  }
+
   async function alternarActivo(d: DestinoAdmin) {
     const key = `${d.id}:activo`;
     if (estaGuardando(key)) return;
@@ -294,38 +299,11 @@ export default function Lugares() {
 
   const destinoABorrar = destinos.find((d) => d.id === borrarId);
 
+  const destinosParaCopiar = destinos.filter((d) => d.grupo === "EXTERNO" && d.listaPrecioId);
+  const listaPlantilla = listas.find((l) => l.protegida);
+
   return (
     <div className="flex flex-col gap-6">
-      <section className="rounded-2xl border border-border-soft bg-white p-4">
-        <h2 className="mb-3 flex items-center gap-2 font-bold text-brown-strong">
-          <Copy size={18} className="text-orange-700" />
-          Listas de precio
-        </h2>
-        <div className="space-y-3">
-          <input
-            type="text"
-            placeholder="Nombre de la nueva lista"
-            value={nuevaListaNombre}
-            onChange={(e) => setNuevaListaNombre(e.target.value)}
-            className="h-[52px] w-full rounded-2xl border-2 border-border-soft bg-white px-4 text-base font-semibold focus:border-orange-700 focus:outline-none"
-          />
-          {errorLista && <p className="text-sm font-bold text-danger-text">{errorLista}</p>}
-          <button
-            type="button"
-            onClick={crearLista}
-            disabled={!nuevaListaNombre.trim() || creandoLista}
-            className="gradient-btn flex h-[52px] w-full items-center justify-center rounded-2xl text-base font-bold text-white shadow-btn active:scale-95 disabled:opacity-40"
-          >
-            {creandoLista ? "Creando…" : "Crear lista"}
-          </button>
-          <p className="text-xs font-semibold text-brown-soft">
-            La lista nueva nace con todos los precios de &quot;Sacaba&quot;: solo tienes que ajustar en la
-            pestaña Precios los que sean distintos. Para renombrar o eliminar una lista, ve a la pestaña{" "}
-            <span className="font-bold text-orange-700">Listas</span>.
-          </p>
-        </div>
-      </section>
-
       <section className="rounded-2xl border border-border-soft bg-white p-4">
         <h2 className="mb-3 font-bold text-brown-strong">Nuevo destino</h2>
         <div className="space-y-3">
@@ -352,18 +330,25 @@ export default function Lugares() {
           </div>
           {grupo !== "INTERNO" && (
             <div>
-              <label className="mb-1 block text-sm font-bold text-brown-soft">Lista de precios</label>
+              <label className="mb-1 flex items-center gap-1.5 text-sm font-bold text-brown-soft">
+                <Copy size={14} className="text-orange-700" /> Copiar precios de...
+              </label>
               <select
-                value={listaPrecioId}
-                onChange={(e) => setListaPrecioId(e.target.value)}
+                value={copiarDeListaId}
+                onChange={(e) => setCopiarDeListaId(e.target.value)}
                 className="h-[52px] w-full rounded-2xl border-2 border-border-soft bg-white px-3 text-base font-semibold focus:border-orange-700 focus:outline-none"
               >
-                {listas.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.nombre}
+                {listaPlantilla && <option value={listaPlantilla.id}>Plantilla base ({listaPlantilla.nombre})</option>}
+                {destinosParaCopiar.map((d) => (
+                  <option key={d.id} value={d.listaPrecioId!}>
+                    {d.nombre}
                   </option>
                 ))}
               </select>
+              <p className="mt-1.5 text-xs font-semibold text-brown-soft">
+                El destino nuevo nace con su propia lista (nunca comparte lista con otro destino), como copia
+                exacta de los precios elegidos aquí. Después ajusta lo que sea distinto desde la pestaña Precios.
+              </p>
             </div>
           )}
           {error && <p className="text-sm font-bold text-danger-text">{error}</p>}
@@ -474,17 +459,12 @@ export default function Lugares() {
                         ))}
                       </select>
                       {d.grupo !== "INTERNO" && (
-                        <select
-                          value={d.listaPrecioId ?? ""}
-                          onChange={(e) => cambiarLista(d, e.target.value)}
-                          className="h-11 rounded-xl border-2 border-border-soft bg-white px-2 text-sm font-bold focus:border-orange-700 focus:outline-none"
+                        <span
+                          className="flex h-11 items-center rounded-xl bg-peach-soft px-3 text-sm font-bold text-brown-strong"
+                          title="Cada destino tiene su propia lista de precios; edítala desde la pestaña Precios"
                         >
-                          {listas.map((l) => (
-                            <option key={l.id} value={l.id}>
-                              {l.nombre}
-                            </option>
-                          ))}
-                        </select>
+                          Lista: {d.listaPrecio?.nombre ?? "(sin lista)"}
+                        </span>
                       )}
                       <button
                         type="button"
@@ -531,6 +511,20 @@ export default function Lugares() {
                       disabled={estaGuardando(`${d.id}:imprimirQR`)}
                       label="Imprimir QR en la boleta"
                       description="Encendido: al final de la boleta sale un QR que abre ese despacho en el sistema, para verificarlo y encontrarlo rápido al cobrar."
+                    />
+                    <Toggle
+                      checked={d.extraActivo}
+                      onChange={() => alternarExtraActivo(d)}
+                      disabled={estaGuardando(`${d.id}:extraActivo`)}
+                      label="Casilla Extra en el despacho"
+                      description="Encendido: en la pantalla de despacho aparece un campo de monto + nota libre (ej. 20, perlas), que se suma al total y sale en la boleta."
+                    />
+                    <Toggle
+                      checked={d.porcionesActivo}
+                      onChange={() => alternarPorcionesActivo(d)}
+                      disabled={estaGuardando(`${d.id}:porcionesActivo`)}
+                      label="Casilla de porciones en el despacho"
+                      description="Encendido: en la pantalla de despacho aparece un campo para anotar la cantidad de porciones de un pedido, que se cobra a la tarifa configurada en Ajustes."
                     />
                   </div>
                 )}

@@ -38,7 +38,6 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   }
 
   await prisma.precio.deleteMany({ where: { productoId: id } });
-  await prisma.destinoProductoOculto.deleteMany({ where: { productoId: id } });
   await prisma.producto.delete({ where: { id } });
   return NextResponse.json({ ok: true });
 }

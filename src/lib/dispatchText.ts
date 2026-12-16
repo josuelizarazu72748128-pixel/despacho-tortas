@@ -25,6 +25,14 @@ export function buildDispatchText(record: DespachoDetalle): string {
     }
     if (i < grupos.length - 1) lines.push("");
   });
+  if (record.extraMonto !== null) lines.push(`Extra: ${record.extraNota} — ${formatBs(record.extraMonto)}`);
+  if (record.porcionesMonto !== null) {
+    lines.push(
+      mostrarPrecios
+        ? `Porciones (${record.porciones}) — ${formatBs(record.porcionesMonto)}`
+        : `Porciones: ${record.porciones}`
+    );
+  }
   lines.push("");
   lines.push(
     mostrarPrecios && record.total !== null

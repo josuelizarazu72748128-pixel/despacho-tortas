@@ -37,27 +37,53 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
-  if (body.grupo !== "INTERNO" && !body.listaPrecioId) {
-    return NextResponse.json(
-      { error: "Los destinos externos necesitan una lista de precios" },
-      { status: 400 }
-    );
-  }
 
   const nombre = String(body.nombre).trim();
+
+  // Cada destino externo tiene su PROPIA lista de precios (nunca comparte
+  // una lista con otro destino): se crea una lista nueva, con el mismo
+  // nombre del destino, copiando los precios de "copiarDeListaId" (o de la
+  // lista protegida "Sacaba" si no se especifica ninguna — ver boton
+  // "Copiar precios de..." en el panel).
+  let listaPrecioId: string | null = null;
+  if (body.grupo !== "INTERNO") {
+    const origenId =
+      typeof body.copiarDeListaId === "string" && body.copiarDeListaId
+        ? body.copiarDeListaId
+        : (await prisma.listaPrecio.findFirst({ where: { protegida: true } }))?.id;
+    if (!origenId) {
+      return NextResponse.json({ error: "No se encontro una lista base para copiar los precios" }, { status: 400 });
+    }
+    const preciosBase = await prisma.precio.findMany({ where: { listaPrecioId: origenId } });
+
+    const nuevaLista = await prisma.listaPrecio.create({ data: { nombre } }).catch(() => null);
+    if (!nuevaLista) {
+      return NextResponse.json({ error: "Ya existe una lista con ese nombre" }, { status: 409 });
+    }
+    if (preciosBase.length > 0) {
+      await prisma.precio.createMany({
+        data: preciosBase.map((p) => ({
+          listaPrecioId: nuevaLista.id,
+          productoId: p.productoId,
+          precio: p.precio,
+          incluido: p.incluido,
+        })),
+      });
+    }
+    listaPrecioId = nuevaLista.id;
+  }
+
   const prefijo = await prefijoLibre(nombre);
 
   try {
     const destino = await prisma.destino.create({
-      data: {
-        nombre,
-        prefijo,
-        grupo: body.grupo,
-        listaPrecioId: body.grupo === "INTERNO" ? null : String(body.listaPrecioId),
-      },
+      data: { nombre, prefijo, grupo: body.grupo, listaPrecioId },
     });
     return NextResponse.json(destino, { status: 201 });
   } catch {
+    // La lista ya se creo: si el destino falla (ej. nombre duplicado), no
+    // queda huerfana sin uso.
+    if (listaPrecioId) await prisma.listaPrecio.delete({ where: { id: listaPrecioId } }).catch(() => {});
     return NextResponse.json({ error: "Ya existe un destino con ese nombre" }, { status: 409 });
   }
 }

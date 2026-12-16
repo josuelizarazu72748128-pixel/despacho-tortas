@@ -310,6 +310,30 @@ input[type="number"] {
   .ticket-item-detalle .ticket-dots::after {
     content: "..........................................................................";
   }
+  /* "Extra: perlas ... 20,00" / "Porciones (12) ... 60,00": una sola linea,
+     nombre a la izquierda, monto a la derecha, igual patron de puntos que
+     ticket-item-detalle pero sin el sangrado (no es el detalle de un item
+     de arriba, es su propia linea). */
+  .ticket-linea-dotted {
+    display: flex;
+    align-items: baseline;
+    gap: 1mm;
+    font-size: 13px;
+    white-space: nowrap;
+    margin-top: 2px;
+    break-inside: avoid;
+  }
+  .ticket-linea-dotted .ticket-linea-dotted-nombre {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ticket-linea-dotted .ticket-dots {
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
+  .ticket-linea-dotted .ticket-dots::after {
+    content: "..........................................................................";
+  }
   .ticket-subtotal-grupo {
     display: flex;
     justify-content: flex-end;

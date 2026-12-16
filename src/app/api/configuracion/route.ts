@@ -10,5 +10,6 @@ export async function GET() {
   return NextResponse.json({
     pinDespachadorActivo: config.pinDespachadorActivo,
     pinChoferActivo: config.pinChoferActivo,
+    precioPorPorcionHeladeria: Number(config.precioPorPorcionHeladeria),
   });
 }

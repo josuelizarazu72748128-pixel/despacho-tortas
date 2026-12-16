@@ -125,6 +125,11 @@ function DespachoPageInner() {
 
   const [pinDespachadorActivo, setPinDespachadorActivo] = useState(true);
   const [pinChoferActivo, setPinChoferActivo] = useState(false);
+  const [precioPorPorcion, setPrecioPorPorcion] = useState(5);
+
+  const [extraMontoTexto, setExtraMontoTexto] = useState("");
+  const [extraNota, setExtraNota] = useState("");
+  const [porcionesTexto, setPorcionesTexto] = useState("");
 
   const [seleccionWarning, setSeleccionWarning] = useState<string | null>(null);
 
@@ -154,6 +159,7 @@ function DespachoPageInner() {
       .then((d) => {
         setPinDespachadorActivo(Boolean(d.pinDespachadorActivo));
         setPinChoferActivo(Boolean(d.pinChoferActivo));
+        if (typeof d.precioPorPorcionHeladeria === "number") setPrecioPorPorcion(d.precioPorPorcionHeladeria);
       });
     fetch("/api/destinos")
       .then((r) => r.json())
@@ -198,7 +204,12 @@ function DespachoPageInner() {
   function elegirDestino(d: Destino, onCatalogoListo?: () => void) {
     setDestinoId(d.id);
     setCargandoCatalogo(true);
-    if (!onCatalogoListo) setQty({});
+    if (!onCatalogoListo) {
+      setQty({});
+      setExtraMontoTexto("");
+      setExtraNota("");
+      setPorcionesTexto("");
+    }
     setOrigenTab("REPOSTERIA");
     setCategoria("all");
     setSearch("");
@@ -214,7 +225,7 @@ function DespachoPageInner() {
   }
 
   function requestChangePlace() {
-    if (hasQty) setShowPlaceConfirm(true);
+    if (puedeGuardar) setShowPlaceConfirm(true);
     else {
       setDestinoId(null);
       setCatalogo(null);
@@ -248,7 +259,23 @@ function DespachoPageInner() {
 
   const unitCount = itemsSeleccionados.reduce((acc, it) => acc + it.cantidad, 0);
   const productCount = itemsSeleccionados.length;
-  const total = esInterno ? null : itemsSeleccionados.reduce((acc, it) => acc + (it.subtotal ?? 0), 0);
+
+  const extraMontoNum = (() => {
+    const n = Number(extraMontoTexto.replace(",", "."));
+    return extraMontoTexto.trim() !== "" && Number.isFinite(n) && n > 0 ? n : null;
+  })();
+  const porcionesNum = (() => {
+    const n = Number.parseInt(porcionesTexto, 10);
+    return porcionesTexto.trim() !== "" && Number.isInteger(n) && n > 0 ? n : null;
+  })();
+  const porcionesMontoNum = porcionesNum !== null ? Math.round(porcionesNum * precioPorPorcion * 100) / 100 : null;
+
+  const hasExtraOPorciones = extraMontoNum !== null || porcionesNum !== null;
+  const puedeGuardar = hasQty || hasExtraOPorciones;
+
+  const total = esInterno
+    ? null
+    : itemsSeleccionados.reduce((acc, it) => acc + (it.subtotal ?? 0), 0) + (extraMontoNum ?? 0) + (porcionesMontoNum ?? 0);
 
   // Pestañas de origen: solo las que tienen catalogo cargado y no estan
   // ocultas para este destino (ej. el propio destino "Edificio" oculta la
@@ -276,6 +303,19 @@ function DespachoPageInner() {
   // ver A3/A4/A6 del rediseño de despacho), cada uno con su propio color y su
   // propio destino de salto en la barra de categorías. El resto de categorias
   // (Pays, Brazos, Masas, etc.) sigue suelto, una sección por categoría.
+  // Los moldes cuadrados (8 Normal/Semi/Semi PIL) se sacan de sus tiers
+  // normales en PANTALLA y se juntan en la sección "Cuadradas" junto con las
+  // partidas cuadradas 20/25 (con y sin PIL) — ver seccion "Cuadradas" mas
+  // abajo. En la boleta impresa esto no cambia: siguen contando dentro de
+  // Normales/Semi (ver agruparBoleta.ts, que no se tocó).
+  const cuadradoTortaItems: ProductoCatalogo[] = useMemo(() => {
+    if (!catalogo) return [];
+    const catTortas = catalogo.categorias.find((c) => c.origen === origenTab && c.nombre === "Tortas");
+    if (!catTortas) return [];
+    const term = sinAcentos(search.trim());
+    return catTortas.productos.filter((p) => esCuadrado(p) && (!term || sinAcentos(p.nombre).includes(term)));
+  }, [catalogo, search, origenTab]);
+
   const tierSecciones: Seccion[] = useMemo(() => {
     if (!catalogo) return [];
     const catTortas = catalogo.categorias.find((c) => c.origen === origenTab && c.nombre === "Tortas");
@@ -285,13 +325,12 @@ function DespachoPageInner() {
 
     return TIER_ORDEN.map((tier) => {
       const productos = productosFiltrados
-        .filter((p) => p.variante && VARIANTE_TIER[p.variante] === tier)
+        .filter((p) => p.variante && VARIANTE_TIER[p.variante] === tier && !esCuadrado(p))
         .sort(
           (a, b) =>
             (VARIANTE_PRIORIDAD_PANTALLA[a.variante ?? ""] ?? 99) -
               (VARIANTE_PRIORIDAD_PANTALLA[b.variante ?? ""] ?? 99) ||
             (a.tamanioOrden ?? 99) - (b.tamanioOrden ?? 99) ||
-            Number(esCuadrado(b)) - Number(esCuadrado(a)) ||
             a.nombre.localeCompare(b.nombre)
         );
       return {
@@ -305,7 +344,9 @@ function DespachoPageInner() {
 
   const otrasSecciones: Seccion[] = useMemo(() => {
     if (!catalogo) return [];
-    const catsDelOrigen = catalogo.categorias.filter((c) => c.origen === origenTab && c.nombre !== "Tortas");
+    const catsDelOrigen = catalogo.categorias.filter(
+      (c) => c.origen === origenTab && c.nombre !== "Tortas" && c.nombre !== "Cuadradas"
+    );
     const cats = categoria === "all" ? catsDelOrigen : catsDelOrigen.filter((c) => c.id === categoria);
     const term = sinAcentos(search.trim());
 
@@ -315,8 +356,27 @@ function DespachoPageInner() {
       if (productosFiltrados.length === 0) continue;
       resultado.push({ id: cat.id, titulo: cat.nombre, productos: productosFiltrados, color: "neutro" });
     }
+
+    // "Cuadradas": junta sus propios productos (si el destino los tiene) con
+    // los moldes cuadrados sacados de Normales/Semi. Se calcula aparte (no
+    // como una categoria mas del loop de arriba) para que no desaparezca
+    // cuando el destino no tiene ninguna partida cuadrada propia incluida
+    // pero si tiene algun molde cuadrado.
+    const catCuadradas = catalogo.categorias.find((c) => c.origen === origenTab && c.nombre === "Cuadradas");
+    if (categoria === "all" || categoria === catCuadradas?.id) {
+      const propiasCuadradas = catCuadradas
+        ? catCuadradas.productos.filter((p) => !term || sinAcentos(p.nombre).includes(term))
+        : [];
+      const combinadas = [...propiasCuadradas, ...cuadradoTortaItems].sort(
+        (a, b) => (a.tamanioOrden ?? 99) - (b.tamanioOrden ?? 99) || a.nombre.localeCompare(b.nombre)
+      );
+      if (combinadas.length > 0) {
+        resultado.unshift({ id: catCuadradas?.id ?? "cuadradas-virtual", titulo: "Cuadradas", productos: combinadas, color: "neutro" });
+      }
+    }
+
     return resultado;
-  }, [catalogo, categoria, search, origenTab]);
+  }, [catalogo, categoria, search, origenTab, cuadradoTortaItems]);
 
   const secciones: Seccion[] = useMemo(
     () => [...tierSecciones, ...otrasSecciones],
@@ -432,7 +492,7 @@ function DespachoPageInner() {
   }
 
   async function handleConfirmSave(despachadorPin: string, choferPin: string) {
-    if (!destino || itemsSeleccionados.length === 0 || !despachadorId || !choferId) return;
+    if (!destino || (itemsSeleccionados.length === 0 && !hasExtraOPorciones) || !despachadorId || !choferId) return;
     setGuardando(true);
     setError(null);
     try {
@@ -448,6 +508,9 @@ function DespachoPageInner() {
           correccionDeId: corrigiendoId || undefined,
           fechaHora: modoAdmin ? new Date(fechaBackdate).toISOString() : undefined,
           items: itemsSeleccionados.map((it) => ({ productoId: it.productoId, cantidad: it.cantidad })),
+          extra:
+            destino.extraActivo && extraMontoNum !== null ? { monto: extraMontoNum, nota: extraNota.trim() } : undefined,
+          porciones: destino.porcionesActivo && porcionesNum !== null ? porcionesNum : undefined,
         }),
       });
       if (!res.ok) {
@@ -596,7 +659,7 @@ function DespachoPageInner() {
   }
 
   return (
-    <div className="flex flex-1 flex-col" style={{ paddingBottom: hasQty ? "96px" : "0" }}>
+    <div className="flex flex-1 flex-col" style={{ paddingBottom: puedeGuardar ? "96px" : "0" }}>
       <div ref={sentinelRef} aria-hidden className="h-px w-full" />
       <div className="px-4 pt-4 sm:px-6">
         {corrigiendoId && (
@@ -710,6 +773,53 @@ function DespachoPageInner() {
           </p>
         )}
 
+        {!esInterno && destino.extraActivo && (
+          <div className="mt-3 rounded-2xl border-2 border-dashed border-orange-700 bg-white p-3">
+            <p className="mb-2 text-sm font-bold text-brown-soft">Extra</p>
+            <div className="flex gap-2">
+              <div className="flex h-12 w-28 shrink-0 items-center rounded-xl border-2 border-border-soft bg-white px-3">
+                <span className="mr-1 text-sm font-bold text-brown-soft">Bs</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={extraMontoTexto}
+                  onChange={(e) => setExtraMontoTexto(e.target.value)}
+                  className="w-full text-base font-semibold focus:outline-none"
+                />
+              </div>
+              <input
+                type="text"
+                placeholder="Nota (ej. perlas)"
+                value={extraNota}
+                onChange={(e) => setExtraNota(e.target.value)}
+                className="h-12 flex-1 rounded-xl border-2 border-border-soft bg-white px-3 text-base font-semibold focus:border-orange-700 focus:outline-none"
+              />
+            </div>
+          </div>
+        )}
+
+        {!esInterno && destino.porcionesActivo && (
+          <div className="mt-3 rounded-2xl border-2 border-dashed border-orange-700 bg-white p-3">
+            <p className="mb-2 text-sm font-bold text-brown-soft">Porciones</p>
+            <div className="flex items-center gap-3">
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="Cantidad"
+                value={porcionesTexto}
+                onChange={(e) => setPorcionesTexto(e.target.value.replace(/[^0-9]/g, ""))}
+                className="h-12 w-32 rounded-xl border-2 border-border-soft bg-white px-3 text-base font-semibold focus:border-orange-700 focus:outline-none"
+              />
+              {porcionesMontoNum !== null && (
+                <span className="text-sm font-bold text-brown-soft">
+                  {porcionesNum} x {formatBs(precioPorPorcion)} = {formatBs(porcionesMontoNum)}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
         <div className="relative mt-4">
           <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-brown-soft" />
           <input
@@ -821,7 +931,7 @@ function DespachoPageInner() {
         ))}
       </div>
 
-      {hasQty && (
+      {puedeGuardar && (
         <div className="fixed inset-x-0 bottom-16 z-40 border-t border-border-soft bg-white shadow-[0_-8px_24px_rgba(46,42,38,0.1)] md:bottom-0">
           <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
             <div className="leading-tight">
@@ -883,6 +993,8 @@ function DespachoPageInner() {
         pedirPinChofer={!modoAdmin && pinChoferActivo}
         items={itemsSeleccionados}
         total={total}
+        extra={destino.extraActivo && extraMontoNum !== null ? { monto: extraMontoNum, nota: extraNota.trim() } : null}
+        porciones={destino.porcionesActivo && porcionesNum !== null ? { cantidad: porcionesNum, monto: porcionesMontoNum! } : null}
         guardando={guardando}
         error={error}
         onConfirm={handleConfirmSave}
@@ -893,6 +1005,7 @@ function DespachoPageInner() {
         open={productoTeclado !== null}
         nombre={productoTeclado ? nombreBoton(productoTeclado) : ""}
         value={productoTeclado ? (qty[productoTeclado.id] ?? 0) : 0}
+        etiqueta={productoTeclado?.vendidoPorGramo ? "Escribe los gramos" : undefined}
         onConfirm={(valor) => {
           if (productoTeclado) setProductQty(productoTeclado.id, valor);
           setProductoTeclado(null);

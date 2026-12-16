@@ -38,6 +38,11 @@ model Configuracion {
   // reinicia su numero en 001 cada mes (PREFIJO-AAMM-000). Apagado = la
   // numeracion es anual, se reinicia solo el 1 de enero (PREFIJO-AA-000).
   reiniciarNumeracionMensual Boolean @default(true)
+  // Tarifa global de la casilla "Porciones" de la pantalla de despacho (ver
+  // Destino.porcionesActivo y Despacho.porciones): Bs por porcion, editable
+  // desde Ajustes. Los despachos ya guardados conservan su propio
+  // Despacho.porcionesMonto, calculado con la tarifa vigente al momento.
+  precioPorPorcionHeladeria Decimal @default(5.00) @db.Decimal(10, 2)
 
   @@map("configuracion")
 }
@@ -73,12 +78,19 @@ model Destino {
   // despacho en el sistema (para verificar que es real y encontrarlo rapido
   // al cobrar). Encendido por defecto.
   imprimirQR       Boolean                 @default(true)
+  // Casilla "Extra" en la pantalla de despacho (monto + nota libre, ej. "20,
+  // perlas"): disponible para todos los destinos pero apagada salvo que se
+  // encienda desde el panel (ver Despacho.extraMonto/extraNota).
+  extraActivo      Boolean                 @default(false)
+  // Casilla de porciones (heladeria): cantidad x Configuracion.precioPorPorcionHeladeria
+  // (ver Despacho.porciones/porcionesMonto). Igual que extraActivo, apagada
+  // salvo que se encienda desde el panel.
+  porcionesActivo  Boolean                 @default(false)
   creadoEn         DateTime                @default(now())
   // Pestanas de origen que no deben mostrarse para este destino (ej. el
   // destino "Edificio" oculta la pestana EDIFICIO; "Heladeria" oculta HELADERIA).
   origenesOcultos  OrigenProducto[]        @default([])
   despachos        Despacho[]
-  productosOcultos DestinoProductoOculto[]
   // Solo tiene sentido para destinos EXTERNO (los INTERNO no cobran, no
   // llevan saldo).
   pagos            Pago[]
@@ -160,10 +172,14 @@ model Producto {
   // ESPECIAL=3, OREO_MARACUYA=4, ROSA_NEGRA=5, SEMI_PIL=6), usado en boleta,
   // panel de precios y catalogo para que el orden sea el mismo en todos lados.
   varianteOrden Int?
+  // true solo para "Crema batida": la cantidad que se anota en el despacho
+  // son GRAMOS (no unidades), y Precio.precio de este producto es la tarifa
+  // en Bs por gramo. El calculo (cantidad x precio = subtotal) es el mismo
+  // de siempre; esto solo cambia como se pide la cantidad y como se imprime.
+  vendidoPorGramo Boolean @default(false)
 
-  precios          Precio[]
-  despachoItems    DespachoItem[]
-  ocultoEnDestinos DestinoProductoOculto[]
+  precios       Precio[]
+  despachoItems DespachoItem[]
 
   @@unique([origen, nombre])
   @@index([categoriaId])
@@ -182,21 +198,6 @@ model Precio {
 
   @@unique([listaPrecioId, productoId])
   @@map("precios")
-}
-
-// Excepcion puntual: ocultar un producto para UN destino especifico aunque
-// su lista lo incluya (caso: "Semi especial con crema PIL" visible solo en el
-// destino "Quintanilla", oculto en "Pucara" y "Villa Pagador" pese a compartir
-// la lista "Quintanilla").
-model DestinoProductoOculto {
-  id         String   @id @default(cuid())
-  destinoId  String
-  destino    Destino  @relation(fields: [destinoId], references: [id], onDelete: Cascade)
-  productoId String
-  producto   Producto @relation(fields: [productoId], references: [id], onDelete: Cascade)
-
-  @@unique([destinoId, productoId])
-  @@map("destino_producto_oculto")
 }
 
 model Despacho {
@@ -227,7 +228,19 @@ model Despacho {
   choferConfirmadoEn DateTime       @default(now()) // hora en la que el chofer confirmo su PIN
   notas              String?
   estado             EstadoDespacho @default(GUARDADO)
-  total              Decimal?       @db.Decimal(10, 2) // null si el destino es INTERNO (solo cuenta unidades)
+  // Suma de los items mas extraMonto mas porcionesMonto; null si el destino
+  // es INTERNO (solo cuenta unidades).
+  total              Decimal?       @db.Decimal(10, 2)
+  // Casilla "Extra" (ver Destino.extraActivo): monto libre + nota corta,
+  // ej. 20.00 / "perlas". Ambos null si no se uso en este despacho.
+  extraMonto         Decimal?       @db.Decimal(10, 2)
+  extraNota          String?
+  // Casilla de porciones (ver Destino.porcionesActivo): cantidad anotada y
+  // el monto ya calculado y congelado con la tarifa vigente al guardar
+  // (Configuracion.precioPorPorcionHeladeria), para que un cambio posterior
+  // de tarifa no altere despachos ya guardados.
+  porciones          Int?
+  porcionesMonto     Decimal?       @db.Decimal(10, 2)
   // true = lo cargo el administrador despues, con fechaHora distinta al
   // momento real de registro (creadoEn). Temporal, para el mes de prueba
   // (ver Configuracion.permitirCargaFechaAnterior). Nunca lo puede poner un

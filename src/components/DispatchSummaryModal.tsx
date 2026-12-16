@@ -15,6 +15,8 @@ interface DispatchSummaryModalProps {
   pedirPinChofer: boolean;
   items: ItemSeleccionado[];
   total: number | null;
+  extra: { monto: number; nota: string } | null;
+  porciones: { cantidad: number; monto: number } | null;
   guardando: boolean;
   error: string | null;
   onConfirm: (despachadorPin: string, choferPin: string) => void;
@@ -34,6 +36,8 @@ export default function DispatchSummaryModal({
   pedirPinChofer,
   items,
   total,
+  extra,
+  porciones,
   guardando,
   error,
   onConfirm,
@@ -121,6 +125,23 @@ export default function DispatchSummaryModal({
             </div>
           ))}
         </div>
+
+        {(extra || porciones) && (
+          <div className="mt-3 space-y-1 border-t border-dashed border-border-soft pt-3 text-sm">
+            {extra && (
+              <div className="flex items-center justify-between gap-3">
+                <span className="min-w-0 flex-1 truncate text-brown">Extra: {extra.nota}</span>
+                <span className="shrink-0 font-bold text-terracotta">{formatBs(extra.monto)}</span>
+              </div>
+            )}
+            {porciones && (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-brown">Porciones ({porciones.cantidad})</span>
+                <span className="shrink-0 font-bold text-terracotta">{formatBs(porciones.monto)}</span>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="mt-4 flex items-center justify-between rounded-2xl bg-peach-soft px-4 py-3">
           <span className="font-heading text-sm font-bold text-terracotta-dark">

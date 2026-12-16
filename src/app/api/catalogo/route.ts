@@ -18,12 +18,6 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Destino no encontrado" }, { status: 404 });
   }
 
-  const ocultos = await prisma.destinoProductoOculto.findMany({
-    where: { destinoId },
-    select: { productoId: true },
-  });
-  const ocultosSet = new Set(ocultos.map((o) => o.productoId));
-
   const categorias = await prisma.categoria.findMany({
     where: { activa: true },
     orderBy: { orden: "asc" },
@@ -48,7 +42,6 @@ export async function GET(req: Request) {
       origen: categoria.origen,
       productos: categoria.productos
         .filter((p) => {
-          if (ocultosSet.has(p.id)) return false;
           if (!destino.listaPrecioId) return true; // destino INTERNO: ve todo el catalogo, sin precio
           const precio = p.precios[0];
           return precio ? precio.incluido : false;
@@ -66,6 +59,7 @@ export async function GET(req: Request) {
           tamanio: p.tamanio,
           tamanioOrden: p.tamanioOrden,
           variante: p.variante,
+          vendidoPorGramo: p.vendidoPorGramo,
         })),
     }))
     .filter((c) => c.productos.length > 0);

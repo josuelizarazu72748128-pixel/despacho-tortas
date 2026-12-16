@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Save } from "lucide-react";
+import { Save, Wand2 } from "lucide-react";
 import Toast, { type ToastData } from "@/components/Toast";
 import { getCategoryIcon } from "@/lib/categoryIcons";
 import { ORIGENES, ORIGEN_LABEL, type OrigenProducto } from "@/lib/types";
+import CambiosMasivos from "@/components/admin/CambiosMasivos";
 
 interface ListaPrecio {
   id: string;
@@ -100,6 +101,21 @@ export default function Precios() {
       .filter((g) => g.productos.length > 0);
   }, [categoriasFiltradas, productos]);
 
+  const [masivoAbierto, setMasivoAbierto] = useState(false);
+
+  function alternarCategoriaCompleta(prods: ProductoAdmin[]) {
+    const todosIncluidos = prods.every((p) => valorMostrado(p).incluido);
+    const nuevoIncluido = !todosIncluidos;
+    setEdiciones((prev) => {
+      const siguiente = { ...prev };
+      for (const p of prods) {
+        const actual = siguiente[p.id] ?? valorMostrado(p);
+        siguiente[p.id] = { ...actual, incluido: nuevoIncluido };
+      }
+      return siguiente;
+    });
+  }
+
   function precioDeLista(p: ProductoAdmin) {
     return p.precios.find((pr) => pr.listaPrecioId === listaId) ?? null;
   }
@@ -185,6 +201,18 @@ export default function Precios() {
 
   return (
     <div className="flex flex-col gap-6 pb-20">
+      <button
+        type="button"
+        onClick={() => setMasivoAbierto((v) => !v)}
+        className="flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-orange-700 bg-white text-base font-bold text-orange-700 active:scale-95"
+      >
+        <Wand2 size={18} />
+        {masivoAbierto ? "Cerrar cambios masivos" : "Cambiar precios en varios destinos a la vez"}
+      </button>
+      {masivoAbierto && (
+        <CambiosMasivos categorias={categorias} productos={productos} onAplicado={cargar} />
+      )}
+
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
@@ -231,12 +259,28 @@ export default function Precios() {
         <section className="space-y-4">
           {groups.map(({ cat, productos: prods }) => {
             const Icon = getCategoryIcon(cat.nombre);
+            const todosIncluidos = prods.every((p) => valorMostrado(p).incluido);
+            const algunoIncluido = prods.some((p) => valorMostrado(p).incluido);
             return (
               <div key={cat.id} className="rounded-2xl border border-border-soft bg-white p-4">
-                <h2 className="mb-2 flex items-center gap-2 px-1 font-bold text-brown-strong">
-                  <Icon size={16} className="text-orange-700" />
-                  {cat.nombre}
-                </h2>
+                <div className="mb-2 flex items-center justify-between gap-2 px-1">
+                  <h2 className="flex items-center gap-2 font-bold text-brown-strong">
+                    <Icon size={16} className="text-orange-700" />
+                    {cat.nombre}
+                  </h2>
+                  <label className="flex items-center gap-1.5 text-xs font-bold text-brown-soft">
+                    <input
+                      type="checkbox"
+                      checked={todosIncluidos}
+                      ref={(el) => {
+                        if (el) el.indeterminate = !todosIncluidos && algunoIncluido;
+                      }}
+                      onChange={() => alternarCategoriaCompleta(prods)}
+                      className="h-4 w-4 accent-orange-700"
+                    />
+                    Marcar todo el grupo
+                  </label>
+                </div>
                 <div className="space-y-2">
                   {prods.map((p) => {
                     const valor = valorMostrado(p);

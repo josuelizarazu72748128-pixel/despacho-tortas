@@ -10,17 +10,43 @@ interface Configuracion {
   pinChoferActivo: boolean;
   permitirCargaFechaAnterior: boolean;
   reiniciarNumeracionMensual: boolean;
+  precioPorPorcionHeladeria: number;
 }
 
 export default function Ajustes() {
   const [config, setConfig] = useState<Configuracion | null>(null);
   const { estaGuardando, marcarGuardando } = useGuardando();
   const [toast, setToast] = useState<ToastData | null>(null);
+  const [porcionTexto, setPorcionTexto] = useState("");
+  const [guardandoPorcion, setGuardandoPorcion] = useState(false);
 
   function cargar() {
     fetch("/api/admin/configuracion")
       .then((r) => r.json())
-      .then(setConfig);
+      .then((d: Configuracion) => {
+        setConfig(d);
+        setPorcionTexto(String(d.precioPorPorcionHeladeria));
+      });
+  }
+
+  async function guardarPrecioPorcion() {
+    const valor = Number(porcionTexto.replace(",", "."));
+    if (!Number.isFinite(valor) || valor < 0) return;
+    setGuardandoPorcion(true);
+    try {
+      const res = await fetch("/api/admin/configuracion", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ precioPorPorcionHeladeria: valor }),
+      });
+      if (!res.ok) throw new Error();
+      setConfig((prev) => (prev ? { ...prev, precioPorPorcionHeladeria: valor } : prev));
+      setToast({ message: "Precio por porción actualizado" });
+    } catch {
+      setToast({ message: "No se pudo guardar" });
+    } finally {
+      setGuardandoPorcion(false);
+    }
   }
 
   useEffect(() => {
@@ -115,6 +141,33 @@ export default function Ajustes() {
         <p className="mt-2 text-xs font-semibold text-brown-soft">
           Se abre en una pestaña nueva. No cierres ni recargues esta pestaña del panel mientras tanto.
         </p>
+      </div>
+
+      <div className="border-t border-dashed border-border-soft pt-4">
+        <p className="mb-3 text-sm font-semibold text-brown-soft">
+          Tarifa de la casilla de porciones (heladería): cuánto se cobra por cada porción anotada en un despacho.
+          Los despachos ya guardados conservan el monto con el que se calcularon, aunque cambies esto después.
+        </p>
+        <div className="flex gap-2">
+          <div className="flex h-[52px] flex-1 items-center rounded-2xl border-2 border-border-soft bg-white px-4">
+            <span className="mr-1 text-sm font-bold text-brown-soft">Bs</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={porcionTexto}
+              onChange={(e) => setPorcionTexto(e.target.value)}
+              className="w-full text-base font-semibold focus:outline-none"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={guardarPrecioPorcion}
+            disabled={guardandoPorcion}
+            className="gradient-btn flex h-[52px] items-center justify-center rounded-2xl px-6 font-bold text-white shadow-btn active:scale-95 disabled:opacity-40"
+          >
+            {guardandoPorcion ? "Guardando…" : "Guardar"}
+          </button>
+        </div>
       </div>
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />

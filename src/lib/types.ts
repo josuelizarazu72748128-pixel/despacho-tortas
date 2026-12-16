@@ -18,6 +18,8 @@ export interface Destino {
   listaPrecioId: string | null;
   listaPrecioNombre: string | null;
   origenesOcultos: OrigenProducto[];
+  extraActivo: boolean;
+  porcionesActivo: boolean;
 }
 
 export type RolPersona = "CHOFER" | "DESPACHADOR";
@@ -38,6 +40,9 @@ export interface ProductoCatalogo {
   tamanio: string | null;
   tamanioOrden: number | null;
   variante: string | null;
+  // true solo para "Crema batida": la cantidad que se anota son GRAMOS (no
+  // unidades) y "precio" es la tarifa en Bs por gramo.
+  vendidoPorGramo: boolean;
 }
 
 export interface CategoriaCatalogo {
@@ -57,6 +62,11 @@ export interface CatalogoResponse {
     origenesOcultos: OrigenProducto[];
   };
   categorias: CategoriaCatalogo[];
+}
+
+export interface ExtraSeleccionado {
+  monto: number;
+  nota: string;
 }
 
 export interface ItemSeleccionado {
@@ -108,6 +118,12 @@ export interface DespachoDetalle {
   notas: string | null;
   estado: "GUARDADO" | "ANULADO";
   total: number | null; // null = destino INTERNO, solo se cuentan unidades
+  // Casilla "Extra" (ver Destino.extraActivo): ambos null si no se uso.
+  extraMonto: number | null;
+  extraNota: string | null;
+  // Casilla de porciones (ver Destino.porcionesActivo): ambos null si no se uso.
+  porciones: number | null;
+  porcionesMonto: number | null;
   // Temporal (mes de prueba): true = lo cargo el administrador despues, con
   // fechaHora distinta al momento real de registro (registradoEn).
   cargadoDespues: boolean;

@@ -22,6 +22,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     activo?: boolean;
     imprimirPrecios?: boolean;
     imprimirQR?: boolean;
+    extraActivo?: boolean;
+    porcionesActivo?: boolean;
     origenesOcultos?: OrigenProducto[];
   } = {};
 
@@ -45,6 +47,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (typeof body.activo === "boolean") data.activo = body.activo;
   if (typeof body.imprimirPrecios === "boolean") data.imprimirPrecios = body.imprimirPrecios;
   if (typeof body.imprimirQR === "boolean") data.imprimirQR = body.imprimirQR;
+  if (typeof body.extraActivo === "boolean") data.extraActivo = body.extraActivo;
+  if (typeof body.porcionesActivo === "boolean") data.porcionesActivo = body.porcionesActivo;
   if (Array.isArray(body.origenesOcultos) && body.origenesOcultos.every((o: unknown) => ORIGENES_VALIDOS.includes(o as string))) {
     data.origenesOcultos = body.origenesOcultos;
   }
@@ -74,7 +78,13 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
     );
   }
 
-  await prisma.destinoProductoOculto.deleteMany({ where: { destinoId: id } });
+  const destino = await prisma.destino.findUnique({ where: { id } });
   await prisma.destino.delete({ where: { id } });
+  // Cada destino es dueño exclusivo de su propia lista (no se comparte con
+  // nadie mas): al borrar el destino, se borra tambien su lista, salvo que
+  // sea la plantilla protegida (eso nunca deberia pasar, pero por las dudas).
+  if (destino?.listaPrecioId) {
+    await prisma.listaPrecio.delete({ where: { id: destino.listaPrecioId } }).catch(() => {});
+  }
   return NextResponse.json({ ok: true });
 }

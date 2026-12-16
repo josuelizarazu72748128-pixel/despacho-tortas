@@ -9,12 +9,14 @@ export default function CantidadModal({
   open,
   nombre,
   value,
+  etiqueta = "Escribe la cantidad",
   onConfirm,
   onClose,
 }: {
   open: boolean;
   nombre: string;
   value: number;
+  etiqueta?: string;
   onConfirm: (valor: number) => void;
   onClose: () => void;
 }) {
@@ -48,7 +50,7 @@ export default function CantidadModal({
         onClick={(e) => e.stopPropagation()}
       >
         <p className="truncate font-heading text-base font-bold text-brown-strong">{nombre}</p>
-        <p className="mt-0.5 text-xs font-semibold text-brown-soft">Escribe la cantidad</p>
+        <p className="mt-0.5 text-xs font-semibold text-brown-soft">{etiqueta}</p>
         <input
           ref={inputRef}
           type="text"
