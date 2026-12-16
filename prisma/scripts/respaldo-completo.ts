@@ -83,7 +83,6 @@ async function main() {
   partes.push(await volcarTabla("destino_contadores", await prisma.destinoContador.findMany()));
   partes.push(await volcarTabla("personas", await prisma.persona.findMany({ orderBy: { creadoEn: "asc" } })));
   partes.push(await volcarTabla("precios", await prisma.precio.findMany()));
-  partes.push(await volcarTabla("destino_producto_oculto", await prisma.destinoProductoOculto.findMany()));
   partes.push(await volcarTabla("despachos", await prisma.despacho.findMany({ orderBy: { numero: "asc" } })));
   partes.push(await volcarTabla("despacho_items", await prisma.despachoItem.findMany()));
   partes.push(await volcarTabla("pagos", await prisma.pago.findMany({ orderBy: { creadoEn: "asc" } })));

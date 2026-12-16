@@ -17,6 +17,7 @@
     "db:semi-pil-08-cuadrado-quintanilla": "tsx prisma/scripts/agregar-semi-pil-08-cuadrado-quintanilla.ts",
     "db:respaldo": "tsx prisma/scripts/respaldo-completo.ts",
     "db:migrar-listas-por-destino": "tsx prisma/scripts/migrar-listas-por-destino.ts",
+    "db:configurar-destinos-2026-12-16": "tsx prisma/scripts/configurar-destinos-2026-12-16.ts",
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio"
   },
