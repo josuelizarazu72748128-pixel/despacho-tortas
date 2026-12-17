@@ -40,10 +40,9 @@ export default function BoletaTicket({ despacho }: { despacho: DespachoDetalle }
   return (
     <div className="ticket hidden print:block">
       <p className="ticket-empresa">Gema Pastelería</p>
+      <p className="ticket-destino">{despacho.destino.nombre}</p>
+      <p className="ticket-numero">N.º {etiquetaDespacho(despacho)}</p>
       <div className="ticket-meta">
-        <p>
-          {despacho.destino.nombre} · Despacho {etiquetaDespacho(despacho)}
-        </p>
         <p>{formatDateTime(despacho.fechaHora)}</p>
         <p>
           Chofer: {despacho.chofer} · Despachador: {despacho.despachador}

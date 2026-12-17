@@ -288,12 +288,28 @@ input[type="number"] {
     margin: 0;
   }
   .ticket-empresa {
-    font-size: 15px;
+    font-size: 11px;
     text-align: center;
   }
-  /* Destino, numero de despacho, fecha/hora, chofer y despachador: todo
-     junto aqui, en letra chica, para que el encabezado no pase de un
-     puñado de renglones. */
+  /* Nombre del destino: lo primero y mas grande que se lee de la boleta (mas
+     grande que "Gema Pastelería" y que el TOTAL) - ver pedido del 16 dic.
+     Mayusculas por CSS (no se toca el nombre guardado); si no entra en una
+     linea baja a una segunda, nunca se corta ni se sale de los 80mm. */
+  .ticket-destino {
+    margin-top: 1px;
+    font-size: 30px;
+    line-height: 1.05;
+    text-align: center;
+    text-transform: uppercase;
+    overflow-wrap: break-word;
+  }
+  .ticket-numero {
+    margin-top: 2px;
+    font-size: 16px;
+    text-align: center;
+  }
+  /* Fecha/hora, chofer y despachador: letra chica, para que el encabezado no
+     pase de un puñado de renglones. */
   .ticket-meta {
     margin-top: 2px;
     font-size: 11px;
